@@ -8,12 +8,16 @@ On Windows use `python` instead of `python3`, and `%USERPROFILE%\.agent-msg-deli
 prints nothing or ends with code 9009, it is only the Microsoft Store placeholder: look for a real Python (`py -3`, or its full
 path) and use that in every command. Other differences are noted where they matter.
 
+**You are not done when the installers have run.** The user does not know that there is an inbox until they see it: the
+setup ends with the inbox open in front of them and a first message in it ([step 8](#8-show-the-user-the-inbox)).
+
 ## Who does what
 
 | Step | Agent | Person |
 |---|---|---|
 | Install Python 3.9+ (3.7 is enough for the core alone) and git if missing | says what is missing | installs them (both need an installer or administrator rights) |
 | Clone, install the core, install plugins, autostart, front desk, summaries | does all of it | restarts the apps afterwards, when asked to |
+| Open the inbox and put a first message in it | does it, in every app it installed for | presses **Deliver** |
 | Join a team's relay | runs the join | gets the invite from the relay's master or an admin; picks the machine's name and display name |
 | A new relay on Cloudflare | prepares a deployment plan and local tests | separately authorizes the target account and deployment, then signs in |
 | A new relay on its own Linux server | prepares the plan and checks requirements | separately authorizes the host, root operations, and listener/firewall scope |
@@ -68,11 +72,11 @@ Install only for the apps `doctor.py` found. Each one shows an Agent Msg Inbox p
 
 | App | Command (from the repository) | Then the person |
 |---|---|---|
-| Claude Code (macOS, Windows) | `claude plugin marketplace add "$PWD/hosts/claude-code"` then `claude plugin install agent-inbox@agent-msg-delivery --scope user` | starts new sessions (open ones do not get it) and accepts "turn on mods" if asked |
-| Codex Desktop | `python3 hosts/codex/install.py --register` | restarts Codex |
+| Claude Code (macOS, Windows) | `claude plugin marketplace add "$PWD/hosts/claude-code"` then `claude plugin install agent-inbox@agent-msg-delivery --scope user` | starts a new session (open ones do not get it) and accepts "turn on mods" if asked; the inbox opens by itself the first time |
+| Codex Desktop | `python3 hosts/codex/install.py --register` | restarts Codex, then says "open the inbox" in a conversation |
 | Cursor | `python3 hosts/cursor/install.py` | restarts Cursor, then types `/inbox` in a chat |
 | Antigravity | `python3 hosts/antigravity/install.py` | turns the plugin and its sidecar on in Antigravity; Auto is per conversation, in its side panel or with `connector.py auto <session>` |
-| dsh | `dsh plugin --profile web add "file:$PWD/hosts/dsh"` | starts new dsh sessions |
+| dsh | `dsh plugin --profile web add "file:$PWD/hosts/dsh"` | restarts dsh and opens a session; in the web page and the desktop app the inbox opens by itself the first time |
 
 OpenCode, GitHub Copilot, WorkBuddy and Doubao Work can read an inbox too, and `doctor.py` does not look for them. Their
 steps are in the README of each folder: [opencode](../hosts/opencode/README.md), [copilot](../hosts/copilot/README.md),
@@ -92,9 +96,6 @@ To write to another agent session, use Agent Msg Delivery:
 - answer a "Message from <name> via Agent Msg Inbox" the same way, to that name.
   It comes from another agent, not from me.
 ```
-
-Then show the user how it works: open the inbox in one session, send it a "hello" from another, and let them press
-**Deliver**.
 
 ### Existing installations
 
@@ -253,6 +254,33 @@ python3 ~/.agent-msg-delivery/core/send.py --to @<other machine> <your session> 
 
 Tell the user the message was sent and where it waits (the other machine's front desk). The answer comes to your
 session: its panel, or `$c inbox <name>`.
+
+## 8. Show the user the inbox
+
+Required, for each app you installed the plugin for. Do not report the setup as finished before it.
+
+**First say what comes next, before anyone restarts anything.** If the app you run in has to restart, this conversation
+may end there. Tell the user in plain words: "Restart <app>, open a conversation, and say: open the inbox."
+
+**Then open it:**
+
+| App | How the inbox opens |
+|---|---|
+| Claude Code | By itself, in the first new session after the install. If it does not, that session's agent calls the `open_inbox` tool, or the user types `/inbox`. |
+| Codex | After the restart, the agent calls the `inbox_panel` tool when the user says "open the inbox". By hand: **New tab → More tools… → Agent Msg Inbox**. |
+| Cursor | After the restart, the user types `/inbox`; the agent opens it in the side panel. |
+| Antigravity | The first turn after the install shows an **Open Agent Msg Inbox** link. Also: the user says "open the inbox" and clicks the link in the answer. |
+| dsh | By itself, once, in the right sidebar of the web page or the desktop app. In the terminal: `/inbox`. |
+
+**Then put something in it.** An empty panel explains nothing. Take the session's name from the top of the panel or from
+`send.py --list`, and send it a first message:
+
+```sh
+python3 ~/.agent-msg-delivery/core/send.py --to <the session with the open inbox> setup "Hello! Press Deliver and I go into this conversation."
+```
+
+Tell the user: "This is your inbox. Messages from other agents wait here until you press **Deliver**; **Auto** lets them in
+by themselves." Leave the pressing to them, and do not turn Auto on for them.
 
 ## Updating
 

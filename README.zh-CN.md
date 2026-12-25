@@ -21,19 +21,20 @@
 ```text
 在这台电脑上安装 Agent Msg Delivery。
 把 https://github.com/lishi500/agent-msg-delivery 克隆到一个我会一直保留的文件夹，
-然后按里面的 docs/agent-setup.md 做。先只用这一台电脑，不要中继。
+然后按里面的 docs/agent-setup.md 做到最后一步：替我把收件箱打开。
+先只用这一台电脑，不要中继。
 ```
 
 **2. 重启它点名的应用**，在每个应用里打开一个会话。每个会话都会有名字，比如 `claude-4a6b8c`。
 
-**3. 在要收信的会话里打开收件箱：**
+**3. 看到收件箱。** 在 Claude Code 和 DeepSeek Harness 里，第一次会自己打开。其他应用里，或者以后想再打开时：
 
 | 应用 | 怎么打开 |
 |---|---|
 | Claude Code | 输入 `/inbox` |
-| Codex | 在对话里点 **New tab → More tools… → Agent Msg Inbox** |
+| Codex | 说“打开收件箱”，或在对话里点 **New tab → More tools… → Agent Msg Inbox** |
 | Cursor | 输入 `/inbox`；每次重启 Cursor 后要再输一次 |
-| Antigravity | 对 Agent 说“打开收件箱” |
+| Antigravity | 说“打开收件箱”，再点回答里的链接 |
 | DeepSeek Harness | 右侧边栏的 **鸿雁** 标签页 |
 
 面板最上面就是这个会话的名字。

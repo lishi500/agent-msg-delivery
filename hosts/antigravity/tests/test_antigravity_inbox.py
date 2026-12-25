@@ -31,6 +31,9 @@ class World(unittest.TestCase):
                         AGENT_MSG_DELIVERY_HOME=str(base / 'agent-msg-delivery'),
                         AGENT_MSG_DELIVERY_RELAY_CONFIG=str(base / 'no-live-relay.json'))
         self.store = inbox_store.Store(self.runtime)
+        self.introduced = self.runtime / 'antigravity' / 'introduced'
+        self.introduced.parent.mkdir(parents=True, exist_ok=True)
+        self.introduced.touch()  # the one-time notice after an install has its own test
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -81,6 +84,18 @@ class HookTests(World):
         self.assertEqual(self.hook('PreInvocation', {'invocationNum': 3}), {})
         self.send('second')
         self.assertIn('2 messages', self.hook('PreInvocation')['injectSteps'][0]['systemMessage']['metadata']['user_markdown'])
+
+    def test_the_first_turn_after_the_install_shows_where_the_inbox_is_once(self):
+        self.introduced.unlink()
+        step = self.hook('PreInvocation')['injectSteps'][0]['systemMessage']
+        self.assertEqual(step['systemMessage'], '')
+        self.assertIn('is ready', step['metadata']['user_markdown'])
+        self.assertIn('sidecar://agent-inbox/inbox/', step['metadata']['user_markdown'])
+        self.assertEqual(self.hook('PreInvocation'), {})
+        self.introduced.unlink()  # a message that waits already says where the inbox is; not two notices
+        self.send('please review')
+        self.assertIn('1 message', self.hook('PreInvocation')['injectSteps'][0]['systemMessage']['metadata']['user_markdown'])
+        self.assertEqual(self.hook('PreInvocation'), {})
 
     def test_stop_leaves_previously_approved_message_waiting(self):
         self.hook('SessionStart')

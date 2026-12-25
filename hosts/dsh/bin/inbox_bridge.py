@@ -217,6 +217,14 @@ def main(argv):
         snap = store.snapshot(args[0], host=HOST, link=link())
         fresh = store.take_notifications(args[0])
         return {'snap': snap, 'fresh': fresh}
+    if cmd == 'introduce':
+        # True once per machine: the first web page after the install opens the panel, so the user sees that it exists.
+        marker = os.path.join(str(RUNTIME), 'dsh-introduced')
+        try:
+            open(marker, 'x').close()
+            return {'first': True}
+        except OSError:
+            return {'first': False}
     if cmd == 'rename':
         return {'session': store.rename(args[0], args[1] if len(args) > 1 else ''), 'published': publish_now(store)}
     if cmd == 'reserve':

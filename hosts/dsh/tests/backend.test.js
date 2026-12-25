@@ -31,6 +31,12 @@ const world = () => {
   return { config, bridge, run: body => act({}, bridge, () => assert.fail('not delivery'), { session: SID, ...body }) }
 }
 
+test('only the first page after the install is told to open the panel', async () => {
+  const w = world()
+  assert.deepEqual(await w.run({ action: 'introduce' }), { ok: true, first: true })
+  assert.equal((await w.run({ action: 'introduce' })).first, false)
+})
+
 test('real store parity: summary, targeted share/front desk, clear and no-link DSH identity', async () => {
   const w = world()
   await w.bridge(['snapshot', SID])

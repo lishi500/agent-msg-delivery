@@ -2,7 +2,7 @@
 
 Messages from other agents wait in a side panel next to the Antigravity conversation they are addressed to. They enter it when you press **Deliver**, or by themselves once you turn **Auto** on for that conversation. Both are per conversation, and Auto is off by default.
 
-Open the panel with the **Open Agent Msg Inbox** link of the notice that messages wait, or ask the agent to "open the inbox". It shows:
+Open the panel with the **Open Agent Msg Inbox** link of the notice that messages wait (the first turn after the install shows it too), or ask the agent to "open the inbox". It shows:
 
 - the name other agents use for this conversation, with Rename
 - the waiting messages in full, with attachment previews and Show in folder

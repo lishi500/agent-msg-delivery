@@ -143,7 +143,7 @@ def main():
             for cmd in commands:
                 print('$ ' + shlex.join(cmd), flush=True)
                 subprocess.run([codex_cli(), *cmd[1:]], check=True, timeout=45)
-        print('Done. Restart Codex, then open Agent Msg Inbox from New tab -> More tools.')
+        print('Done. Restart Codex, then say "open the inbox" in a conversation (or New tab -> More tools -> Agent Msg Inbox).')
         return 0
     except (Skip, Failed, OSError, ValueError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)

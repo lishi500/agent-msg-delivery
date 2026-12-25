@@ -173,7 +173,7 @@ const ACTION_FIELDS = {
   'auto-on': [], 'auto-off': [], attachment: ['id', 'index'], reveal: ['id', 'index'],
   summary: ['text'], share: ['on', 'target', 'space'], 'front-desk': ['target', 'space'],
   invite: ['role', 'space'], 'cancel-invite': ['id', 'space'], kick: ['machine', 'space'],
-  role: ['machine', 'role', 'space'], 'set-name': ['name', 'space'], web: ['space'],
+  introduce: [], role: ['machine', 'role', 'space'], 'set-name': ['name', 'space'], web: ['space'],
 }
 const text = (value, max = 256, empty = false) => typeof value === 'string' && (empty || value.length > 0)
   && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value)
@@ -281,6 +281,8 @@ export async function act(ctx, bridge, makeMessage, body, opts = {}) {
       return bridge(['kick', body.machine, space])
     case 'cancel-invite':
       return bridge(['cancel-invite', id, space])
+    case 'introduce':
+      return bridge(['introduce', session])
     case 'web':
       return bridge(['web', space])
     case 'auto-on':

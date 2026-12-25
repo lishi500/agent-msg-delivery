@@ -18,7 +18,7 @@ type Msg = InboxMessage & { notifiedAt?: number }
 
 type Files = { inbox: number; asks: string[]; statFails?: boolean }
 
-function world(on: On, options: { auto?: { cutoff: number; epoch: number }; submitThrows?: boolean; bridgeDown?: boolean; entrypoint?: string; role?: 'master' | 'admin' | 'member'; spaces?: boolean; singleSpace?: boolean; lostReply?: string; lostExitCode?: number; platform?: 'macos' | 'windows' | 'linux'; missingPython?: string; systemRoot?: string; windir?: string; storeStub?: boolean; wake?: { session: string }; reserveGate?: Promise<void>; finishBusy?: { left: number }; files?: Files } = {}) {
+function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; epoch: number }; submitThrows?: boolean; bridgeDown?: boolean; entrypoint?: string; role?: 'master' | 'admin' | 'member'; spaces?: boolean; singleSpace?: boolean; lostReply?: string; lostExitCode?: number; platform?: 'macos' | 'windows' | 'linux'; missingPython?: string; systemRoot?: string; windir?: string; storeStub?: boolean; wake?: { session: string }; reserveGate?: Promise<void>; finishBusy?: { left: number }; files?: Files } = {}) {
   const probes: string[][] = [], bridgePythons: string[][] = []
   const msgs: Msg[] = []
   const calls: string[][] = []
@@ -226,6 +226,7 @@ function world(on: On, options: { auto?: { cutoff: number; epoch: number }; subm
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.open', (_, e) => {
     opened.push(e.id)
+    if (options.notPlaced && opened.length <= options.notPlaced) return { value: { isPlaced: false, reason: 'no surface' } }
     return { value: { isPlaced: true } }
   })
   on('ui.copy', (_, e) => {
@@ -318,6 +319,32 @@ test('where the app has no such tool, says so and does not offer again', async (
   await clock.advance(9000)
   expect(w.calls.filter(c => c[0] === 'woke').map(c => c[3])).toEqual(['failed'])
   expect(w.calls.filter(c => c[0] === 'snapshot').at(-1)).toEqual(['snapshot', SID])
+})
+
+test('the first session after the install opens the inbox by itself, once', async ($, on) => {
+  const clock = mock.clock(on)
+  const kept: Record<string, unknown> = {}
+  on('store.get', (_, e) => ({ value: kept[e.key] }))
+  on('store.set', (_, e) => { kept[e.key] = e.value; return { value: undefined } })
+  const w = world(on, { notPlaced: 2 })
+  await start($, clock)
+  await clock.advance(9000)
+  expect(w.opened.length).toBe(3)  // no window was attached at the first two looks
+  expect(kept['opened-once']).toBe(true)
+  await clock.advance(30000)
+  await start($, clock)
+  await clock.advance(9000)
+  expect(w.opened.length).toBe(3)
+})
+
+test('the agent can open the inbox for the user', async ($, on) => {
+  const clock = mock.clock(on)
+  on('store.get', () => ({ value: true }))
+  const w = world(on)
+  await start($, clock)
+  expect(w.opened).toEqual([])
+  expect(JSON.stringify(await $.tool.call({ tool: 'mcp__agent-inbox__open_inbox' }))).toContain('is open')
+  expect(w.opened).toEqual(['agent-inbox'])
 })
 
 test('a -p run registers nothing and polls nothing', async ($, on) => {

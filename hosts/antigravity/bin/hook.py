@@ -20,16 +20,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ag_inbox as ag  # noqa: E402
 
+def introduced():
+    """True once, at the first turn after the install: the user has not seen yet that there is an inbox."""
+    try:
+        with open(ag.state_dir() / 'introduced', 'x'):
+            return True
+    except OSError:
+        return False
+
+
 def notice(conv, snap):
     """The user-only line for PreInvocation, or None."""
     auto = snap['auto']['state'] == 'active'    # those go in by themselves; nothing for the user to do
     waiting = sum(1 for m in snap['messages'] if m['status'] == 'pending' and not (auto and not m.get('noAuto')))
     told = ag.conv_state(conv)['noticed']
     if waiting == told:
-        return None
+        if not introduced():
+            return None
+        text = '📥 **Agent Msg Inbox** is ready. Other agents can write to this conversation as `%s`. [Open Agent Msg Inbox](%s)' % (
+            snap['session']['name'], ag.PANEL_LINK)
+        return {'systemMessage': {'systemMessage': '', 'metadata': {'user_markdown': text}}}
     ag.update_conv(conv, noticed=waiting)
     if waiting < told:
         return None
+    introduced()
     text = '📥 **Agent Msg Inbox**: %d message%s for `%s` waiting for you. [Open Agent Msg Inbox](%s)' % (
         waiting, '' if waiting == 1 else 's', snap['session']['name'], ag.PANEL_LINK)
     return {'systemMessage': {'systemMessage': '', 'metadata': {'user_markdown': text}}}

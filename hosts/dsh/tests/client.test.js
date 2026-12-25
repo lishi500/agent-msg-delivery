@@ -57,6 +57,25 @@ function harness(t) {
   return { ...module, inbox, calls, requests, next, tick, intervals }
 }
 
+test('the panel opens by itself once, when the machine has not seen it yet', async t => {
+  for (const [first, opens] of [[true, 1], [false, 0]]) {
+    const h = harness(t), opened = []
+    let session, changed
+    const native = { effect: fn => fn(), slots: { inject: (_, fn) => fn(), register: () => {} },
+      sidebarRightTabs: { register: () => {} },
+      sidebarRight: { mounted: { getSnapshot: () => session, subscribe: fn => { changed = fn; return () => {} } }, openTab: kind => opened.push(kind) } }
+    h.apply({ effect: fn => fn(), slots: { inject: () => {} }, inject: (names, fn) => { if (names.includes('sidebarRight')) fn(native) } })
+    await settle()
+    assert.equal(h.requests('action').length, 0)  // no session on screen yet
+    session = 'A'; changed(); await settle()
+    assert.deepEqual({ ...h.next('action').body }, { action: 'introduce', session: 'A' })
+    h.next('action').respond({ ok: true, first }); await settle()
+    changed(); await settle()
+    assert.equal(h.requests('action').length, 1)
+    assert.deepEqual(opened, Array(opens).fill('agent-inbox'))
+  }
+})
+
 async function ready(h, snap = snapshot()) {
   h.inbox.start(); h.inbox.setSession(snap.session.threadId)
   h.next('snapshot').respond({ ok: true, snap }); await settle()

@@ -25,19 +25,21 @@ You need macOS or Windows, Python 3.9 or newer, git, and one of the [apps below]
 ```text
 Set up Agent Msg Delivery on this computer.
 Clone https://github.com/lishi500/agent-msg-delivery into a folder I will keep,
-and follow docs/agent-setup.md in it. Only this computer for now, no relay.
+and follow docs/agent-setup.md in it, to the last step: open the inbox for me.
+Only this computer for now, no relay.
 ```
 
 **2. Restart the apps** it names, and open a session in each. Every session gets a name, such as `claude-4a6b8c`.
 
-**3. Open the inbox** in the session that should receive something:
+**3. See the inbox.** In Claude Code and DeepSeek Harness it opens by itself the first time. In the other apps, and whenever
+you want it back:
 
 | App | How to open the inbox |
 |---|---|
 | Claude Code | type `/inbox` |
-| Codex | **New tab → More tools… → Agent Msg Inbox**, in the conversation |
+| Codex | say "open the inbox", or **New tab → More tools… → Agent Msg Inbox** in the conversation |
 | Cursor | type `/inbox`, again after each restart of Cursor |
-| Antigravity | ask the agent to "open the inbox" |
+| Antigravity | say "open the inbox" and click the link |
 | DeepSeek Harness | the **Agent Msg Inbox** tab in the right sidebar |
 
 The session's name is at the top of the panel.

@@ -16,6 +16,8 @@ Restart open sessions, or run `/reload-plugins`. Mods must be enabled in Claude 
 
 ## Use
 
+- The first session after the install opens the pane by itself, once. Later: `/inbox`, **Open** in the band, or ask the agent
+  (it has an `open_inbox` tool).
 - The band shows the session's address (`claude-<last 6 of the session id>`), how many messages wait, Auto state,
   and how many wait in other sessions. **Open** opens the pane. In Manual, a message addressed to this session that has waited five minutes also raises a persistent warning in the band and on every tab. The warning is not a delivery and does not cover unaddressed messages or other sessions.
 - The pane has the session's address (`name@machine`) at the top and three tabs:

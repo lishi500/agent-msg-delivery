@@ -586,6 +586,8 @@ window.__ModuleLoader__.load({
         getSnapshot:() => state,subscribe:fn => {listeners.add(fn);return () => listeners.delete(fn)},busy:id => inFlight.has(sid + ':' + id),
         action,deliver,refreshTeam,readFile:(m,index) => action({action:'attachment',id:m.id,index}),
         setSession(session) {if (sid === session) return;sid = session;generation++;teamRevision++;teamQueued = false;emit({sessionId:sid,snap:undefined,team:undefined,teamAt:0,teamError:undefined,teamLoading:false,error:undefined,notice:undefined,problems:[],tab:'inbox',pending:0,modePending:0,manualPending:0});void poll()},
+        /** Whether nobody on this machine has seen the panel yet; true once. */
+        async introduce() {return !!sid && (await request(BASE + '/action',{action:'introduce',session:sid})).first === true},
         setTab(tab) {emit({tab});if (tab !== 'inbox') void refreshTeam()},
         start() {stopped = false;if (!timer) timer = setInterval(() => {void poll();if (state.tab !== 'inbox' && Date.now()-(state.teamAt || 0) > 30000) void refreshTeam()},3000)},
         stop() {stopped = true;generation++;clearInterval(timer);timer = undefined},
@@ -705,7 +707,7 @@ window.__ModuleLoader__.load({
             h(Button,{primary:on,disabled:disabled || state.teamLoading || !!state.teamError,'aria-pressed':on,onClick:() => !on && inbox.action({action:'share',on:true,space:s.space},'Saved.')},t('Shared')),h('span',{className:'dai-muted'},t(reachLabel(v))))}),h('div',{className:'dai-muted'},t('Each space sees only sessions shared in it. Change the front desk in Team.'))) : null)),
         spaces.length ? h(Section,{title:t('This machine')},spaces.map(s => h(Field,{key:s.space,title:t('Display name')+' · '+s.space,value:s.me?.displayName,disabled:disabled || state.teamLoading || !!s.relayError || !!state.teamError,machineName:true,help:t('Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.'),save:name => inbox.action({action:'set-name',name,space:s.space},'Saved.')}))) : null,
         h(Section,{title:t('Problems')+' · '+state.problems.length,right:state.problems.length ? h(Button,{onClick:inbox.clearProblems},t('Clear')) : null},state.problems.length ? state.problems.map((p,i) => h('div',{key:i,className:'dai-card'},h('div',{className:'dai-row'},h('b',null,t(p.title)),h('span',{className:'dai-muted'},new Date(p.at).toLocaleTimeString()+(p.count > 1 ? ' · ×'+p.count : ''))),h('div',{className:'dai-muted'},t(p.detail)))) : h('div',{className:'dai-muted'},t('No problems so far.'))),
-        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.3 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
+        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.4 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
     }
     function Pane({inbox}) {
       const t = useText(),state = useInbox(inbox),[picked,setPicked] = React.useState(undefined)
@@ -739,11 +741,19 @@ window.__ModuleLoader__.load({
       ctx.inject(['locale'],native => { binding = createLocaleBinding(native) })
       const localized = component => h(Localized,{binding},component)
       ctx.inject(['sidebarRight','sidebarRightTabs'],native => {
-        const follow = () => inbox.setSession(native.sidebarRight.mounted.getSnapshot());follow()
+        let introduced = false
+        // Someone who has just installed this does not know that there is a panel: it opens by itself once.
+        const introduce = async () => {
+          if (introduced || !native.sidebarRight.mounted.getSnapshot()) return
+          introduced = true
+          try {if (await inbox.introduce()) openPane()} catch {}
+        }
+        const follow = () => {inbox.setSession(native.sidebarRight.mounted.getSnapshot());void introduce()}
         native.effect(() => native.sidebarRight.mounted.subscribe(follow),'agent-inbox: follow session')
         openPane = () => {try {native.sidebarRight.openTab('agent-inbox')} catch (e) {inbox.report('Action failed',String(e))}}
         native.effect(() => native.sidebarRightTabs.register({id:TAB_ID,kind:'agent-inbox',title:() => binding.translate('Agent Msg Inbox'),guide:[{id:'open',order:60,title:() => binding.translate('Agent Msg Inbox'),description:() => binding.translate('Messages from other agents for this session'),icon:InboxIcon}]}),'agent-inbox: tab')
         native.slots.inject('sidebar.right.pane.tab',() => native.slots.register({name:'sidebar.right.pane.tab',key:TAB_ID},() => localized(h(Pane,{inbox}))))
+        follow()
       })
       ctx.slots.inject('conversation.input.dock',() => ctx.slots.register({name:'conversation.input.dock',id:'agent-inbox-band',order:40},() => localized(h(Band,{inbox,openPane:() => openPane()}))))
     }

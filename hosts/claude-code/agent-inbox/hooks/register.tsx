@@ -391,7 +391,7 @@ function autoOffReason(snap: Snapshot): string | null {
     : null
 }
 
-const VERSION = '0.10.1' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
+const VERSION = '0.10.2' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
 
 const snapAtom = atom({ plugin: 'agent-inbox', key: 'snap' } as const, null)
 const expandedAtom = atom({ plugin: 'agent-inbox', key: 'expanded' } as const, [])
@@ -437,6 +437,8 @@ const live = {
   // The Claude desktop app lets a plugin message another of its sessions. Where the call cannot be made, not offered again
   // until this time.
   cannotWakeUntil: -Infinity,
+  // How many more looks may try to open the pane by itself (see introduce).
+  introduceTries: 0,
   // Where the inbox file and the wake requests are (the bridge says), and how they looked just before its last good run.
   watch: null as { inbox: string; wake: string } | null,
   seen: null as (Look & { at: number }) | null,
@@ -505,6 +507,24 @@ async function fail($: EngineInterface, kind: Problem['kind'], title: string, de
 
 function openPane($: EngineInterface) {
   return $.ui.open({ id: PANE, title: PANE_TITLE })
+}
+
+// Someone who has just installed this does not know where the inbox is, or that there is one: the first session after the
+// install opens the pane by itself, once per person. At a session's start no window may be attached yet, so it is tried
+// on a few looks; where it cannot be shown (a narrow terminal), the next session tries again.
+const INTRODUCED = 'opened-once'
+async function introduce($: EngineInterface): Promise<void> {
+  if (live.introduceTries <= 0 || (await read($, snapAtom)) === null) return
+  live.introduceTries -= 1
+  try {
+    if (!(await $.store.get(INTRODUCED))) {
+      if (!(await openPane($)).isPlaced) return
+      await $.store.set(INTRODUCED, true)
+    }
+    live.introduceTries = 0
+  } catch {
+    live.introduceTries = 0  // only a convenience: never a reason to report a problem
+  }
 }
 
 async function goTab($: EngineInterface, tab: Tab): Promise<void> {
@@ -898,8 +918,14 @@ export const register: Register = on => {
         'space (a separate team) only sees what is shared in it.',
       inputSchema: { type: 'object', properties: { shared: { type: 'boolean' }, space: { type: 'string', description: 'which space (relay), when this machine is in several; see inbox_status' } }, required: ['shared'] },
     })
-    $.clock.every(POLL_MS, () => { void tick($) })
-    void poll($)
+    await $.tool.register({
+      name: 'open_inbox',
+      description: 'Open the Agent Msg Inbox pane of this session for the user. Use it when the user asks to see or open the ' +
+        'inbox, and after setting Agent Msg Delivery up. It delivers nothing; the user decides that in the pane.',
+    })
+    live.introduceTries = 20
+    $.clock.every(POLL_MS, () => { void tick($).then(() => introduce($)) })
+    void poll($).then(() => introduce($))
     return started
   })
 
@@ -973,6 +999,12 @@ export const register: Register = on => {
         st.machine ? `Other machines write to this machine's front desk as @${st.machine}.` : 'This machine has not joined a relay.',
       ].join('\n'),
     }
+  })
+
+  on('tool.call', { tool: 'mcp__agent-inbox__open_inbox' }, async $ => {
+    await poll($)
+    const { isPlaced } = await openPane($)
+    return { result: isPlaced ? 'The inbox is open beside the conversation.' : 'The inbox could not be shown here (the window may be too narrow). The user can type /inbox.' }
   })
 
   on('tool.call', { tool: 'mcp__agent-inbox__claim_front_desk' }, async ($, e) => {
@@ -1351,6 +1383,7 @@ export const register: Register = on => {
             <Box flexDirection="column" alignItems="center" gap="xs" paddingY="md" borderStyle="round" borderColor="subtle">
               <Text dimColor>No messages waiting</Text>
               <Text size="caption" dimColor>Messages for {snap.session.name} show up here.</Text>
+              <Text size="caption" dimColor>To try it, tell another session: send "hello" to {snap.session.name} with ~/.agent-msg-delivery/core/send.py</Text>
             </Box>
           ) : (
             <Box flexDirection="column" gap="sm">{waiting.slice(0, 30).map(m => card(m, prefixOf(m)))}</Box>

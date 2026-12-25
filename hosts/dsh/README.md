@@ -19,6 +19,7 @@ It shares one local store with the Codex and Claude Code plugins (`inbox_store.p
   - A failure after reservation is recorded as `unknown` and is not retried. Choosing Manual immediately fences pending Auto handoffs; it cannot recall a turn already submitted to the SDK. Auto checks the persisted session epoch immediately before calling the SDK.
   - If the session cannot be resolved, the message stays waiting.
 - The delivered text is built by the store, the same text Codex and Claude get: `Message from <sender> via Agent Msg Inbox (message id …)`, the body, then each attachment's path, size and SHA-256.
+- **The panel opens by itself once**, the first time a session is on screen after the install, in the web page and the desktop app.
 
 ### In the TUI and anywhere without the panel
 
