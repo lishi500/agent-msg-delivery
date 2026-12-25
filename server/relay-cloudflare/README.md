@@ -169,8 +169,12 @@ fetches and acknowledges the message over HTTPS as before. A lost ring or connec
 are none asks again every 15 s (`CHECK_EVERY`) until the connector's wait runs out. The object sleeps in between, but
 a message can take up to 15 s to arrive.
 
-Requests are what count on the free plan: 100,000 Durable Object requests a day per account. By calculation, per
-machine and space:
+**Rows written** have their own limit, 100,000 a day per account. Up to 0.7.3 every machine's session list was written
+again every minute, 3 rows per session: 11 shared sessions of one machine used half of the limit, and on 2026-12-25 one
+account reached 90%. Since 0.7.4 the relay writes only the sessions that changed, and one row for the times: about 1,440
+rows a day per machine and space, however many sessions there are.
+
+**Requests** have a limit of 100,000 a day per account too. By calculation, per machine and space:
 
 | | requests a day |
 |---|---|

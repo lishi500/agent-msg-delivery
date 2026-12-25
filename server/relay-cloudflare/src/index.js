@@ -30,7 +30,7 @@
 import { adminPage, joinPage } from './pages.js'
 import { bindProbePeer, handleProbe, initProbes, PROBE_PATH, purgeProbes } from './onboarding-probes.js'
 
-const VERSION = '0.7.3'
+const VERSION = '0.7.4'
 const CAPABILITIES = { inboxSocket: true, replyOnly: true, frontDesk: true, webAdmin: true, ackReceipts: true, onboardingProbes: true }
 const RANK = { member: 1, admin: 2, master: 3 }
 const RESERVED_NAMES = new Set(['relay', 'admin', 'master', 'owner'])
@@ -276,6 +276,8 @@ export class Relay {
         ['sessions', "summary TEXT NOT NULL DEFAULT ''"], ['sessions', "state TEXT NOT NULL DEFAULT ''"],
         ['sessions', 'front INTEGER NOT NULL DEFAULT 0'], ['sessions', 'listed INTEGER NOT NULL DEFAULT 1'], ['sessions', 'seen REAL'],
         ['web', 'generation TEXT'], // existing web grants have no reliable generation; require a new login
+        // 0.7.4: when each session was last seen, all in one value: a publication without news writes one row, not all
+        ['devices', 'observed TEXT'],
         ['messages', 'from_generation TEXT'], // legacy queued rows have only the original sender name
       ]) {
         try {
@@ -671,7 +673,8 @@ export class Relay {
     const hash = await sha256Hex(header.slice(7).trim())
     const row = this.rows('SELECT name, last_seen FROM devices WHERE token_hash=? AND revoked=0', hash)[0]
     if (row) {
-      if (now() - (row.last_seen || 0) > LAST_SEEN_EVERY)
+      // A publication writes last_seen itself, together with the sessions' times.
+      if (now() - (row.last_seen || 0) > LAST_SEEN_EVERY && !(request.method === 'PUT' && new URL(request.url).pathname === '/v1/sessions'))
         this.sql.exec('UPDATE devices SET last_seen=? WHERE token_hash=? AND revoked=0', now(), hash)
       return { device: row.name, generation: hash, web: false }
     }
@@ -839,6 +842,7 @@ export class Relay {
 
   // A connector publishes the sessions other machines may reach. Older connectors send only name and host: then every
   // session is listed, none is the front desk. `listed: false` is a reply-only session: reachable, not in the directory.
+  // This comes every minute from every machine: write only the sessions that changed, and the times as one value.
   putSessions(device, data) {
     const items = data.sessions
     if (!Array.isArray(items) || items.length > MAX_SESSIONS) throw new Fail(400, `sessions must be a list of at most ${MAX_SESSIONS}`)
@@ -856,26 +860,39 @@ export class Relay {
     })
     if (fronts > 1) throw new Fail(400, 'at most one front desk')
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec('DELETE FROM sessions WHERE device=?', device)
-      for (const [name, host, summary, state, front, listed, seen] of rows)
+      const old = new Map(this.rows('SELECT name, host, summary, front, listed FROM sessions WHERE device=?', device).map(r => [r.name, r]))
+      const latest = new Map(rows.map(r => [r[0], r])) // a name sent twice: the last one counts
+      for (const name of old.keys())
+        if (!latest.has(name)) this.sql.exec('DELETE FROM sessions WHERE device=? AND name=?', device, name)
+      for (const [name, host, summary, state, front, listed, seen] of latest.values()) {
+        const was = old.get(name)
+        if (was && was.host === host && was.summary === summary && was.front === front && was.listed === listed) continue
         this.sql.exec('INSERT OR REPLACE INTO sessions (device, name, host, updated, summary, state, front, listed, seen) VALUES (?,?,?,?,?,?,?,?,?)',
           device, name, host, t, summary, state, front, listed, seen)
+      }
+      const observed = JSON.stringify({ at: t, seen: Object.fromEntries([...latest.values()].map(r => [r[0], r[6]])) })
+      this.sql.exec('UPDATE devices SET last_seen=?, observed=? WHERE name=?', t, observed, device)
     })
     return { count: rows.length }
   }
 
   directory() {
     const devices = new Map()
-    for (const r of this.rows('SELECT name, display_name, last_seen, role FROM devices WHERE revoked=0 ORDER BY name'))
+    const observed = new Map()
+    for (const r of this.rows('SELECT name, display_name, last_seen, role, observed FROM devices WHERE revoked=0 ORDER BY name')) {
+      if (r.observed) observed.set(r.name, JSON.parse(r.observed))
       devices.set(r.name, { name: r.name, displayName: r.display_name, lastSeen: r.last_seen, role: r.role,
                             admin: r.role !== 'member', frontDesk: null, sessions: [] })
+    }
     const at = now()
     for (const r of this.rows('SELECT device, name, host, summary, front, seen, updated FROM sessions WHERE listed=1 ORDER BY device, front DESC, name')) {
       const d = devices.get(r.device)
       if (!d) continue
       // Validate at publication time too, so a wildly future value saved by an
       // older relay cannot age into a seemingly fresh observation later.
-      const seen = sessionSeen(r.seen, Math.min(at, r.updated))
+      const latest = observed.get(r.device) // none until the first publication after the upgrade to 0.7.4
+      const seen = latest ? sessionSeen(Object.hasOwn(latest.seen, r.name) ? latest.seen[r.name] : null, Math.min(at, latest.at))
+        : sessionSeen(r.seen, Math.min(at, r.updated))
       d.sessions.push({ name: r.name, host: r.host, summary: r.summary, state: sessionPresence(seen, at), front: !!r.front, seen })
       if (r.front) d.frontDesk = r.name
     }

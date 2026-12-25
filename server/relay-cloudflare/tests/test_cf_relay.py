@@ -126,7 +126,7 @@ class CloudflareRelay(CloudflareRelayHarness):
     # --- tests -------------------------------------------------------------------------------------------------
     def test_health_says_cloudflare(self):
         self.assertEqual(self.call('GET', '/v1/health'), (200, {
-            'ok': True, 'version': '0.7.3', 'platform': 'cloudflare',
+            'ok': True, 'version': '0.7.4', 'platform': 'cloudflare',
             'capabilities': {'inboxSocket': True, 'replyOnly': True, 'frontDesk': True, 'webAdmin': True, 'ackReceipts': True, 'onboardingProbes': True},
         }))
 

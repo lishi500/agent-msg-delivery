@@ -20,7 +20,7 @@ Messages between agent sessions, on one machine or across machines.
 
 | Part | Version |
 |---|---|
-| Relay on Cloudflare | 0.7.3 |
+| Relay on Cloudflare | 0.7.4 |
 | Relay on your own server | 0.2.1 |
 | Claude Code plugin | 0.10.2 |
 | Codex plugin | 0.7.1 |
