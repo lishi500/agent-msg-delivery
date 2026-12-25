@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import re
+import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +31,13 @@ WORKER = deliver.Worker()
 
 class Unbound(Exception):
     """A conversation Antigravity's hooks have not named: nothing is shown or changed."""
+
+
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        """Bind without HTTPServer's reverse name lookup, which can take many seconds on a Mac."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def panel():
@@ -228,7 +236,7 @@ def main():
     if not opts.port:
         sys.exit('ANTIGRAVITY_SIDECAR_WEB_PORT is not set; Antigravity starts this sidecar.')
     Handler.token = os.environ.get('ANTIGRAVITY_SIDECAR_UI_TOKEN') or None
-    with ThreadingHTTPServer(('127.0.0.1', opts.port), Handler) as server:
+    with LocalServer(('127.0.0.1', opts.port), Handler) as server:
         if not opts.no_outbox:
             threading.Thread(target=WORKER.run, daemon=True).start()
         print('[agent-inbox] page listening on 127.0.0.1:%d' % server.server_address[1], flush=True)

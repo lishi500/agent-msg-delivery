@@ -242,10 +242,17 @@ class BrowserTests(unittest.TestCase):
                     self.assertEqual(self.request(httpd, url, route, method='POST', **kwargs)[0], expected)
             self.assertEqual(self.request(httpd, url, LIST, method='POST')[0], 200)
 
+    def test_starting_does_not_look_up_a_name(self):
+        tools = self.mailbox('workbuddy')
+        with patch('socket.getfqdn', side_effect=AssertionError('slow name lookup')):
+            httpd, url = browser.open_server(tools)
+        self.addCleanup(httpd.server_close)
+        self.assertIn(f'http://127.0.0.1:{httpd.server_port}/', url)
+
     def test_missing_nonpull_and_wrong_host_fail_before_bind(self):
         tools = self.mailbox('workbuddy')
         self.store.snapshot('ordinary-session', host='workbuddy')
-        with patch.object(browser, 'ThreadingHTTPServer') as bind:
+        with patch.object(browser, 'LocalServer') as bind:
             for mid, host in ((tools.mailbox_id, 'copilot'), ('ordinary-session', 'workbuddy'),
                               ('pull-workbuddy-' + '9' * 32, 'workbuddy')):
                 with self.subTest(mid=mid, host=host), self.assertRaises(mcp.MailboxUnavailable):

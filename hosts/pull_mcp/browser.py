@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 import socket
+import socketserver
 import sys
 import time
 import webbrowser
@@ -135,10 +136,17 @@ def handler_for(tools, token, html, *, canvas=False, delivery=None):
     return Handler
 
 
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        """Bind without HTTPServer's reverse name lookup, which can take many seconds on a Mac."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def open_server(tools, *, canvas=False, delivery=None):
     tools.messages()  # Refuse a missing or mismatched mailbox before opening a window.
     token = secrets.token_urlsafe(32)
-    server = ThreadingHTTPServer(('127.0.0.1', 0), handler_for(tools, token, browser_html(canvas=canvas), canvas=canvas, delivery=delivery))
+    server = LocalServer(('127.0.0.1', 0), handler_for(tools, token, browser_html(canvas=canvas), canvas=canvas, delivery=delivery))
     return server, f'http://127.0.0.1:{server.server_port}/#token={token}'
 
 

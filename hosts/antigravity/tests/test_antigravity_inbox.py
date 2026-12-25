@@ -144,7 +144,8 @@ class ServerTests(World):
         env.start()
         self.addCleanup(env.stop)
         handler = type('FixtureHandler', (server.Handler,), {'token': 'fixture-token'})
-        self.http = server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        with patch('socket.getfqdn', side_effect=AssertionError('slow name lookup')):
+            self.http = server.LocalServer(('127.0.0.1', 0), handler)
         self.port = self.http.server_address[1]
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
         self.thread.start()
