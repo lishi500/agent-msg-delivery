@@ -1,0 +1,11 @@
+# dsh-agent-inbox bundle patch: mounts the host half. The browser half is found through package.json
+# `dsh.client` and exports["./client"].
+#
+# config:
+#   python     optional Python 3.8+ executable; the bridge otherwise probes platform defaults
+#   storeCode  folder holding inbox_store.py (default ~/.agent-msg-delivery/core)
+#   runtime    the shared inbox folder (default ~/.agent-msg-delivery/inbox)
+#   enableLocalSend optional, false by default; requires DSH policy and per-call user approval
+- insert:
+    - id: agent-inbox
+      name: 'dsh-agent-inbox'

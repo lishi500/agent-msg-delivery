@@ -1,0 +1,789 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Msg Inbox</title>
+<style>
+[hidden]{display:none!important}
+:root{color-scheme:light dark;--ink:var(--color-text-primary,CanvasText);--muted:var(--color-text-secondary,GrayText);--line:var(--color-border-primary,rgba(127,127,127,.35));--fill:var(--color-background-secondary,rgba(127,127,127,.08))}
+*{box-sizing:border-box}body{font:13px system-ui,-apple-system,sans-serif;margin:0;padding:14px;color:var(--ink);background:transparent;overflow-wrap:anywhere}
+header,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.between{justify-content:space-between}h1{font-size:16px;margin:0}h2{font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:0;font-weight:650}.stack{display:flex;flex-direction:column;gap:8px;min-width:0}.section{margin:14px 0}.address{font:12px ui-monospace,monospace;overflow-wrap:anywhere}.meta,.note{font-size:12px;color:var(--muted)}.badge{font-size:11px;padding:2px 6px;border:1px solid var(--line);border-radius:5px}.tabs{margin:12px 0;padding-bottom:8px;border-bottom:1px solid var(--line)}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:transparent;border-radius:7px;padding:5px 9px;min-height:29px;max-width:100%}button{font-size:12px;cursor:pointer}button:hover{background:var(--fill)}button.primary{background:var(--ink);color:var(--color-background-primary,Canvas)}button.link{border:none;text-align:left}button[disabled]{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}input,select{min-width:0;flex:1}label{display:flex;flex-direction:column;gap:6px}.msg,.bar{border:1px solid var(--line);border-radius:10px;padding:11px;margin:7px 0}.msg.new{border-color:var(--ink)}.bar{background:var(--fill)}.warn{border-left:3px solid var(--ink)}.folded{background:var(--fill);padding:5px 7px}.folded>.message-head{flex:1 1 8rem}.message-head{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:3px}.sender,.message-preview{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}.message-meta{min-width:0;overflow-wrap:anywhere;text-align:start}.from{font-weight:650}.empty{padding:22px 10px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px ui-monospace,monospace}pre.file{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:8px}.body{white-space:pre-wrap}summary{cursor:pointer}.actions{margin-top:6px}#status{margin:6px 0}#notice:empty{display:none}#notice{margin:8px 0}.field{margin:10px 0}.overview-hint{margin:10px 0}
+</style></head><body>
+<header class="between"><h1>Agent Msg Inbox</h1><button id="refresh">Refresh</button></header>
+<div id="session" class="address"></div><div id="status" class="note" role="status">Connecting to host…</div>
+<div id="notice" aria-live="polite"></div><div id="tabs" class="row tabs"></div><main id="content"></main>
+<script>
+(() => {
+  // Preserve the MCP Apps JSON-RPC transport. Only the parent frame may reply.
+  const SURFACE = /* AGENT_INBOX_SURFACE */ 'unknown';
+  let nextId = 1;
+  const pending = new Map();
+  const rpc = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {pending.delete(id);reject(new Error('Host request timed out; its outcome may be unknown.'));}, 50000);
+    pending.set(id, {resolve, reject, timer});
+    window.parent.postMessage({jsonrpc:'2.0', id, method, params}, '*');
+  });
+  const notify = (method, params) => window.parent.postMessage({jsonrpc:'2.0', method, params:params || {}}, '*');
+  const el = (tag, props, children = []) => {const node = document.createElement(tag);Object.assign(node, props || {});children.forEach(c => c != null && node.append(c));return node;};
+  const button = (text, action, props = {}) => {
+    const {'aria-pressed':pressed,...rest}=props;
+    const node=el('button',{type:'button',textContent:text,onclick:action,...rest});
+    if (typeof pressed==='boolean') node.setAttribute('aria-pressed',String(pressed));
+    return node;
+  };
+  const section = (title, children, right) => el('section', {className:'section stack'}, [el('div',{className:'row between'},[el('h2',{textContent:title}),right]),...children]);
+  const time = t => new Date(t * 1000).toLocaleTimeString();
+  const why = r => r.refused || r.error || r.detail || 'Unknown host error';
+  const doneText = {submitted:'Delivered',unknown:'Result unknown · not sent again',dismissed:'Ignored · not sent'};
+  const doneLabel = m => m.status === 'submitted' && m.hostQueue ? 'Queued in Codex · runs after the current turn' : doneText[m.status];
+  // BEGIN GENERATED: inbox-i18n
+  // Source: ui/templates/inbox-i18n.js — regenerate with python3 ui/build.py.
+  // Shared UI string lookup. This file is a build input, not a runtime dependency.
+  const InboxI18n = (() => {
+
+
+    const data = JSON.parse(
+      "{" +
+      "  \"en\": {" +
+      "    \"catalogs\": {" +
+      "      \"common\": {" +
+      "        \"2–32 lowercase letters, digits or dashes.\": \"2–32 lowercase letters, digits or dashes.\"," +
+      "        \"About\": \"About\"," +
+      "        \"Agent Msg Inbox\": \"Agent Msg Inbox\"," +
+      "        \"Cancel\": \"Cancel\"," +
+      "        \"Close\": \"Close\"," +
+      "        \"Confirm change\": \"Confirm change\"," +
+      "        \"Copied.\": \"Copied.\"," +
+      "        \"Copy text\": \"Copy text\"," +
+      "        \"Deliver\": \"Deliver\"," +
+      "        \"Delivered\": \"Delivered\"," +
+      "        \"Delivering…\": \"Delivering…\"," +
+      "        \"Display name\": \"Display name\"," +
+      "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"Each space sees only sessions shared in it. Change the front desk in Team.\"," +
+      "        \"Fold recent\": \"Fold recent\"," +
+      "        \"Front desk\": \"Front desk\"," +
+      "        \"Ignored · not sent\": \"Ignored · not sent\"," +
+      "        \"Inbox\": \"Inbox\"," +
+      "        \"Local only\": \"Local only\"," +
+      "        \"Machine\": \"Machine\"," +
+      "        \"Message delivery and Auto are unavailable in this host.\": \"Message delivery and Auto are unavailable in this host.\"," +
+      "        \"Messages wait for Deliver unless Auto is enabled.\": \"Messages wait for Deliver unless Auto is enabled.\"," +
+      "        \"Name\": \"Name\"," +
+      "        \"No one\": \"No one\"," +
+      "        \"No problems so far.\": \"No problems so far.\"," +
+      "        \"Not on a relay: only local sessions can message each other.\": \"Not on a relay: only local sessions can message each other.\"," +
+      "        \"Nothing shared yet\": \"Nothing shared yet\"," +
+      "        \"Older\": \"Older\"," +
+      "        \"One line shown next to the session. Empty clears it.\": \"One line shown next to the session. Empty clears it.\"," +
+      "        \"Other machine\": \"Other machine\"," +
+      "        \"Other machines\": \"Other machines\"," +
+      "        \"Problems\": \"Problems\"," +
+      "        \"Reading the team…\": \"Reading the team…\"," +
+      "        \"Recent\": \"Recent\"," +
+      "        \"Refresh\": \"Refresh\"," +
+      "        \"Replies only\": \"Replies only\"," +
+      "        \"Result unknown · not sent again\": \"Result unknown · not sent again\"," +
+      "        \"Save\": \"Save\"," +
+      "        \"Saved.\": \"Saved.\"," +
+      "        \"Settings\": \"Settings\"," +
+      "        \"Shared\": \"Shared\"," +
+      "        \"Shared here\": \"Shared here\"," +
+      "        \"Show all\": \"Show all\"," +
+      "        \"Show less\": \"Show less\"," +
+      "        \"Show message\": \"Show message\"," +
+      "        \"Space\": \"Space\"," +
+      "        \"Team\": \"Team\"," +
+      "        \"Team view truncated\": \"Team view truncated\"," +
+      "        \"This machine\": \"This machine\"," +
+      "        \"This session\": \"This session\"," +
+      "        \"Unknown sender\": \"Unknown sender\"," +
+      "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\"," +
+      "        \"Use machine default\": \"Use machine default\"," +
+      "        \"Use this session\": \"Use this session\"," +
+      "        \"Waiting\": \"Waiting\"," +
+      "        \"What it works on\": \"What it works on\"," +
+      "        \"Who can reach it\": \"Who can reach it\"," +
+      "        \"admin\": \"admin\"," +
+      "        \"delivery.auto\": \"Auto\"," +
+      "        \"delivery.manual\": \"Manual\"," +
+      "        \"delivery.mode\": \"Delivery mode\"," +
+      "        \"delivery.unavailable\": \"Delivery unavailable\"," +
+      "        \"master\": \"master\"," +
+      "        \"member\": \"member\"," +
+      "        \"no one\": \"no one\"," +
+      "        \"none\": \"none\"" +
+      "      }" +
+      "    }," +
+      "    \"label\": \"English\"" +
+      "  }," +
+      "  \"zh-CN\": {" +
+      "    \"catalogs\": {" +
+      "      \"common\": {" +
+      "        \"2–32 lowercase letters, digits or dashes.\": \"2 至 32 个小写字母、数字或连字符。\"," +
+      "        \"About\": \"关于\"," +
+      "        \"Agent Msg Inbox\": \"鸿雁\"," +
+      "        \"Cancel\": \"取消\"," +
+      "        \"Close\": \"关闭\"," +
+      "        \"Confirm change\": \"确认更换\"," +
+      "        \"Copied.\": \"已复制。\"," +
+      "        \"Copy text\": \"复制正文\"," +
+      "        \"Deliver\": \"投递\"," +
+      "        \"Delivered\": \"已投递\"," +
+      "        \"Delivering…\": \"正在投递…\"," +
+      "        \"Display name\": \"显示名称\"," +
+      "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"每个空间只能看到在其中共享的会话。可在团队页更改前台。\"," +
+      "        \"Fold recent\": \"收起最近记录\"," +
+      "        \"Front desk\": \"前台\"," +
+      "        \"Ignored · not sent\": \"已忽略，未投递\"," +
+      "        \"Inbox\": \"收件箱\"," +
+      "        \"Local only\": \"仅本机\"," +
+      "        \"Machine\": \"设备\"," +
+      "        \"Message delivery and Auto are unavailable in this host.\": \"此宿主不支持手动或自动投递。\"," +
+      "        \"Messages wait for Deliver unless Auto is enabled.\": \"未开启自动投递时，消息会等待手动投递。\"," +
+      "        \"Name\": \"名称\"," +
+      "        \"No one\": \"无人\"," +
+      "        \"No problems so far.\": \"暂无问题记录。\"," +
+      "        \"Not on a relay: only local sessions can message each other.\": \"尚未连接中继，仅本机会话可通信。\"," +
+      "        \"Nothing shared yet\": \"暂无共享会话\"," +
+      "        \"Older\": \"更早记录\"," +
+      "        \"One line shown next to the session. Empty clears it.\": \"显示在会话旁的一行简介。留空可清除。\"," +
+      "        \"Other machine\": \"其他设备\"," +
+      "        \"Other machines\": \"其他设备\"," +
+      "        \"Problems\": \"问题记录\"," +
+      "        \"Reading the team…\": \"正在读取团队…\"," +
+      "        \"Recent\": \"最近记录\"," +
+      "        \"Refresh\": \"刷新\"," +
+      "        \"Replies only\": \"仅回复\"," +
+      "        \"Result unknown · not sent again\": \"结果未知，不会重发\"," +
+      "        \"Save\": \"保存\"," +
+      "        \"Saved.\": \"已保存。\"," +
+      "        \"Settings\": \"设置\"," +
+      "        \"Shared\": \"已共享\"," +
+      "        \"Shared here\": \"在此空间共享\"," +
+      "        \"Show all\": \"展开全文\"," +
+      "        \"Show less\": \"收起\"," +
+      "        \"Show message\": \"展开消息\"," +
+      "        \"Space\": \"空间\"," +
+      "        \"Team\": \"团队\"," +
+      "        \"Team view truncated\": \"团队信息已截断\"," +
+      "        \"This machine\": \"本机\"," +
+      "        \"This session\": \"当前会话\"," +
+      "        \"Unknown sender\": \"未知发件人\"," +
+      "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"最多 64 个 UTF-8 字节；留空仅显示设备名。\"," +
+      "        \"Use machine default\": \"使用本机默认前台\"," +
+      "        \"Use this session\": \"使用当前会话\"," +
+      "        \"Waiting\": \"待处理\"," +
+      "        \"What it works on\": \"正在做什么\"," +
+      "        \"Who can reach it\": \"谁可以联系此会话\"," +
+      "        \"admin\": \"管理员\"," +
+      "        \"delivery.auto\": \"自动\"," +
+      "        \"delivery.manual\": \"手动\"," +
+      "        \"delivery.mode\": \"投递模式\"," +
+      "        \"delivery.unavailable\": \"暂不支持投递\"," +
+      "        \"master\": \"所有者\"," +
+      "        \"member\": \"成员\"," +
+      "        \"no one\": \"无人\"," +
+      "        \"none\": \"无\"" +
+      "      }" +
+      "    }," +
+      "    \"label\": \"简体中文\"" +
+      "  }" +
+      "}"
+    )
+    const owns = (object, key) =>
+      Object.prototype.hasOwnProperty.call(object, key)
+    const locales = () => Object.keys(data).map(id => ({ id, label: data[id].label }))
+    const ids = Object.keys(data)
+    const canonical = (tag) => {
+      // baseName removes Unicode extensions without stripping script or region.
+      try { return new Intl.Locale(tag).baseName.toLowerCase() }
+      catch (_) { return '' }
+    }
+    const fullTag = (tag) => {
+      try { return new Intl.Locale(tag).toString().toLowerCase() }
+      catch (_) { return '' }
+    }
+    const tags = new Map(ids.map(id => [fullTag(id), id]))
+    const resolve = (requested) => {
+      if (typeof requested !== 'string') return 'en'
+      const raw = requested.trim().replace(/_/g, '-').toLowerCase()
+      const literal = ids.find(id => id.toLowerCase() === raw)
+      if (literal) return literal
+      const exact = tags.get(fullTag(raw))
+      if (exact !== undefined) return exact
+      const tag = canonical(raw)
+      if (!tag) return 'en'
+      const parts = tag.split('-')
+      for (let count = parts.length; count > 0; count--) {
+        const match = tags.get(parts.slice(0, count).join('-'))
+        if (match !== undefined) return match
+      }
+      // When the sole supported translation of a language is regional (e.g.
+      // zh-CN), allow the language-only preference to find it too. Never choose
+      // arbitrarily between multiple supported regional translations.
+      const family = ids.filter(id => canonical(id).split('-')[0] === parts[0])
+      return family.length === 1 ? family[0] : 'en'
+    }
+    const read = (locale, namespace) => {
+      if (!owns(data, locale)) return undefined
+      const catalogs = data[locale].catalogs
+      return owns(catalogs, namespace) ? catalogs[namespace] : undefined
+    }
+    const t = (locale, key,
+      params = undefined, namespace = 'common') => {
+      const id = resolve(locale)
+      const candidates = [read(id, namespace), read(id, 'common'), read('en', namespace), read('en', 'common')]
+      const dictionary = candidates.find(entries => entries !== undefined && owns(entries, key))
+      const value = dictionary === undefined ? key : dictionary[key]
+      if (params == null) return value
+      return value.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}(?!\})/g, (match, name) => owns(params, name) ? String(params[name]) : match)
+    }
+    const catalog = (namespace = 'common') => Object.fromEntries(ids.map(id => [id, {
+      ...read('en', 'common'), ...read('en', namespace), ...read(id, 'common'), ...read(id, namespace),
+    }]))
+    return { locales, resolve, t, catalog }
+  })()
+  // END GENERATED: inbox-i18n
+  const commonText = (key) => InboxI18n.t('en',key)
+  // BEGIN GENERATED: inbox-model
+  // Source: ui/templates/inbox-model.js — regenerate with python3 ui/build.py.
+  // Pure view policy shared by Web and Claude. Type annotations marked `@ts` are
+  // emitted only into the TypeScript target by build.py.
+  const InboxView = (() => {
+
+
+
+    const defaultRecent = 3
+    const maxRecent = 30
+    const isFinished = (message) =>
+      message.status === 'submitted' || message.status === 'unknown' || message.status === 'dismissed'
+    const clean = (value) => typeof value === 'string' ? value.trim() : ''
+    const source = (message) => {
+      const origin = message.origin
+      const device = origin?.device
+      return device && device.trim() && device !== 'relay' ? origin : null
+    }
+    const compact = (value, limit) => {
+      const points = Array.from(value)
+      return points.length > limit ? points.slice(0, limit - 1).join('') + '…' : value
+    }
+    const senderLabel = (message, fallback = 'Unknown sender') => {
+      const { origin } = message
+      const preferred = [message.displaySender, origin?.displayName, origin?.sender].map(clean).find(Boolean)
+      if (preferred) return preferred
+      const raw = clean(message.sender), device = clean(source(message)?.device), space = clean(origin?.space)
+      // Keep local names intact, including addresses like alice@example.test. Only
+      // shorten a legacy qualified address when its structured origin matches.
+      if (device) {
+        for (const suffix of space ? [`@${device}.${space}`, `@${device}`] : [`@${device}`]) {
+          const index = raw.lastIndexOf(suffix)
+          if (index <= 0) continue
+          const tail = raw.slice(index + suffix.length)
+          if (!tail || (tail.startsWith(' (') && tail.endsWith(')'))) return compact(raw.slice(0, index), 36)
+        }
+      }
+      return raw ? compact(raw, 36) : fallback
+    }
+    const sourceLabel = (origin, translate = key => key) => {
+      const space = clean(origin?.space)
+      return origin ? translate('Other machine') + (space ? ' · ' + compact(space, 16) : '') : ''
+    }
+    const groups = (snapshot) => {
+      const all = [...(snapshot?.messages || []), ...(snapshot?.unaddressed || [])]
+      const ascending = (a, b) => (a.seq ?? 0) - (b.seq ?? 0)
+      return {
+        waiting: all.filter(message => !isFinished(message)).sort(ascending),
+        recent: all.filter(isFinished).sort((a, b) => ascending(b, a)),
+      }
+    }
+    const visibleRecent = (recent, showOlder = false) =>
+      recent.slice(0, showOlder ? maxRecent : defaultRecent)
+    const normalizeDisplayName = (value) => value.trim().replace(/\s+/gu, ' ')
+    const displayNameBytes = 64
+    const validDisplayNameLength = (value) =>
+      new TextEncoder().encode(normalizeDisplayName(value)).length <= displayNameBytes
+
+    return { defaultRecent, maxRecent, isFinished, source, sourceLabel, senderLabel, groups, visibleRecent,
+      displayNameBytes, normalizeDisplayName, validDisplayNameLength }
+  })()
+  // END GENERATED: inbox-model
+  // BEGIN GENERATED: inbox-template
+  // Source: ui/templates/inbox-template.js — regenerate with python3 ui/build.py.
+  // Shared Web composition, independent of DOM, React, host state or transport.
+  // Each adapter supplies its own primitives and event-handling card/actions.
+  const InboxTemplate = (() => {
+    const renderCardHeader = (message, { stack, sender, metadata, formatTime, translate = key => key }) => {
+      const name = InboxView.senderLabel(message, translate('Unknown sender'))
+      const source = InboxView.source(message)
+      const parts = [formatTime(message.receivedAt)]
+      if (source) parts.push(`${translate('Machine')}: ${source.device}`)
+      if (message.origin?.space?.trim()) parts.push(`${translate('Space')}: ${message.origin.space}`)
+      return stack(sender(name), metadata(parts.filter(Boolean).join(' · '), source))
+    }
+
+    // Always show Waiting, then the optional host slot, then nonempty Recent.
+    // Keep original message objects for delivery; the template only chooses what to render.
+    const renderInboxSections = (snapshot, { showOlder, section, waitingCard, recentCard,
+      empty, recentControls, betweenSections = null, waitingLimit, translate = key => key,
+      showZeroWaiting = true }) => {
+      const { waiting, recent } = InboxView.groups(snapshot)
+      const visibleWaiting = waitingLimit === undefined ? waiting : waiting.slice(0, waitingLimit)
+      const visibleRecent = InboxView.visibleRecent(recent, showOlder)
+      const olderCount = Math.max(0, Math.min(recent.length, InboxView.maxRecent) - InboxView.defaultRecent)
+      const nodes = [section(translate('Waiting') + (waiting.length || showZeroWaiting ? ' · ' + waiting.length : ''),
+        waiting.length ? visibleWaiting.map(waitingCard) : empty())]
+      if (betweenSections != null) nodes.push(betweenSections)
+      if (recent.length) nodes.push(section(translate('Recent') + ' · ' + recent.length,
+        visibleRecent.map(recentCard), recentControls?.(olderCount, recent)))
+      return nodes
+    }
+    return { renderCardHeader, renderInboxSections }
+  })()
+  // END GENERATED: inbox-template
+  // BEGIN GENERATED: inbox-product
+  // Source: ui/templates/inbox-product.js — regenerate with python3 ui/build.py.
+  // Full product composition shared by the original and pull-host adapters.
+  // Primitives own DOM/Solid/React rendering; adapters own transport and admission.
+  const InboxProduct = (() => {
+    const tabs = ['inbox', 'team', 'settings']
+    const text = (value) => typeof value === 'string' ? value : ''
+    const selectedSpace = (team, session, picked) => {
+      const views = team?.spaces || []
+      const rank = { front: 3, shared: 2, reply: 1, local: 0 }
+      return views.find((view) => view.space === picked) || [...views].sort((a, b) =>
+        (rank[session?.reach?.[b.space]] || 0) - (rank[session?.reach?.[a.space]] || 0))[0]
+    }
+    const reachLabel = (reach) => ({ front: 'Front desk', shared: 'Shared', reply: 'Replies only', local: 'Local only' })[reach] || 'Local only'
+    const shell = (state, p, a) => {
+      const t = p.t
+      return p.stack(
+        state.headerAlreadyShown ? null : p.row(p.title(t('Agent Msg Inbox')), a.headerActions?.()),
+        p.row(p.address(text(state.session?.name) + (state.space ? '@' + state.space.device + ' · ' + state.space.space : '')), p.badge(t(reachLabel(state.space ? state.session?.reach?.[state.space.space] : state.session?.visibility)))),
+        p.nav(tabs.map(tab => p.button(t({ inbox: 'Inbox', team: 'Team', settings: 'Settings' }[tab] || tab) + (tab === 'inbox' && state.waiting ? ' · ' + state.waiting : ''), () => a.tab(tab), { primary: state.tab === tab, pressed: state.tab === tab }))),
+        state.notice ? p.feedback(state.notice) : null,
+        state.tab === 'inbox' ? a.inbox() : state.tab === 'team' ? a.team() : a.settings(),
+      )
+    }
+    const team = (state, p, a) => {
+      const t = p.t, view = state.team, space = state.space
+      const controls = p.row(p.button(t('Refresh'), a.refresh, { disabled: state.loading }), state.loading ? p.muted(t('Reading the team…')) : null)
+      if (!view) return p.stack(controls, state.error ? p.warning(state.error) : p.muted(t('Reading the team…')))
+      const omitted = view.omitted || {}
+      const omittedCount = ['sessions', 'machines', 'local'].reduce((total, key) => total + (Number.isSafeInteger(omitted[key]) ? omitted[key] : 0), 0)
+      const truncation = view.truncated ? p.muted(t('Team view truncated') + (omittedCount ? ' · ' + omittedCount : '')) : null
+      if (!space) return p.stack(controls, truncation, state.error ? p.warning(state.error) : null,
+        p.muted(t('Not on a relay: only local sessions can message each other.')),
+        p.section(t('This machine'), (view.local || []).map((s) => p.row(p.address(s.name), p.muted(s.host + (s.pending ? ' · ' + s.pending : ''))))))
+      const desk = view.desks?.[space.space] || view.desk
+      const holder = desk ? desk.name : view.frontDesk
+      const canDesk = state.capabilities?.frontDesk === true
+      const shared = (view.local || []).filter((s) => (s.reach?.[space.space] ?? s.visibility) === 'shared').map((s) => s.name).join(' · ') || t('none')
+      return p.stack(controls, truncation,
+        state.error ? p.warning(state.error) : null,
+        view.spaces.length > 1 ? p.select(t('Space'), space.space, view.spaces.map((s) => ({ value: s.space, label: s.space })), a.space) : null,
+        p.section(t('This machine') + ' · ' + space.device, [
+          p.row(p.address('@' + space.device + ' → ' + (holder || t('no one'))), p.badge(space.me?.role || 'member')),
+          canDesk ? p.row(p.button(t('Use this session'), () => a.desk(state.session.id, space.space), { disabled: state.busy }),
+            p.button(t('No one'), () => a.desk('none', space.space), { disabled: state.busy }), p.button(t('Use machine default'), () => a.desk('default', space.space), { disabled: state.busy })) : null,
+          p.muted(t('Shared here') + ': ' + shared),
+        ]),
+        p.section(t('Other machines'), (space.machines || []).filter((m) => !m.me).map((m) => p.card([
+          p.row(p.strong(m.displayName || m.name), p.badge(m.role || 'member')),
+          p.address(m.name),
+          ...(m.sessions?.length ? m.sessions.map((s) => p.row(p.address(s.name + '@' + m.name), p.muted((s.front ? t('Front desk') + ' · ' : '') + (s.summary || '')))) : [p.muted(t('Nothing shared yet'))]),
+        ]))), space.relayError ? p.warning(space.relayError) : null,
+        a.management?.(space) || null,
+      )
+    }
+    const settings = (state, p, a) => {
+      const t = p.t, s = state.session || {}, c = state.capabilities || {}, spaces = state.team?.spaces || []
+      const field = (key, label, value, help, allowed, save) =>
+        allowed ? p.field(key, t(label), value, t(help), save, state.busy) : p.stack(p.strong(t(label)), p.address(value || '—'))
+      return p.stack(
+        p.section(t('This session'), [p.card([
+          field('name', 'Name', text(s.name), '2–32 lowercase letters, digits or dashes.', c.rename === true, a.rename),
+          field('summary', 'What it works on', text(s.summary), 'One line shown next to the session. Empty clears it.', c.summary === true, a.summary),
+          p.section(t('Who can reach it'), spaces.map((space) => {
+            const reach = s.reach?.[space.space] || 'local', on = reach === 'shared' || reach === 'front'
+            return p.row(p.strong(space.space), c.share ? p.button(t('Local only'), () => a.share(false, space.space), { primary: !on, disabled: state.busy }) : null,
+              c.share ? p.button(t('Shared'), () => a.share(true, space.space), { primary: on, disabled: state.busy }) : null, p.muted(t(reachLabel(reach))))
+          })), p.muted(t('Each space sees only sessions shared in it. Change the front desk in Team.')),
+        ])]),
+        spaces.length ? p.section(t('This machine'), spaces.map((space) => field('display@' + space.space, 'Display name', text(space.me?.displayName),
+          'Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.', c.setName === true, (name) => a.setName(name, space.space)))) : null,
+        p.section(t('Problems'), state.problems?.length ? state.problems.map((problem) => p.card([p.strong(problem.title), p.muted(problem.detail)])) : [p.muted(t('No problems so far.'))]),
+        p.section(t('About'), [p.muted(a.about), p.muted(c.delivery ? t('Messages wait for Deliver unless Auto is enabled.') : t('Message delivery and Auto are unavailable in this host.')), a.aboutExtra?.()]),
+      )
+    }
+    return { tabs, selectedSpace, reachLabel, shell, team, settings }
+  })()
+  // END GENERATED: inbox-product
+  const { isFinished: isDone, source: remote, senderLabel: displaySender,
+    normalizeDisplayName, validDisplayNameLength } = InboxView;
+  const messageHead = m => InboxTemplate.renderCardHeader(m, {
+    stack: (name, meta) => el('div',{className:'message-head'},[name,meta]),
+    sender: name => el('bdi',{className:'sender from',textContent:name,title:name}),
+    metadata: text => el('div',{className:'meta message-meta',textContent:text}),
+    formatTime: time,
+  });
+  let snap = null, overview = null, team = null, tab = 'inbox', pickedSpace = null;
+  let globalMode = true, identityReady = false, generation = 0, threadId = null, hostContext = null, hostCanSend = false;
+  let readOk = false, readError = null, loading = false, loadQueued = false, timer, lastView;
+  // The store updates freshness timestamps on reads; they are not displayed in the inbox.
+  const viewKey = view => JSON.stringify(view, (key,value) => ['lastSeen','heartbeat','seen'].includes(key) ? undefined : value);
+  let teamLoading = false, teamQueued = false, teamRevision = 0, teamAt = 0, teamError = null;
+  let actionCount = 0, queueRunning = false, confirmingAuto = false, showOlder = false, deskPick = null;
+  let autoRevision = 0, manualFence = false;
+  const inFlight = new Set(), unfolded = new Set(), expanded = new Set(), openFiles = new Map(), drafts = new Map();
+  const problems = [];
+  window.__agentInbox = {};
+  const setStatus = text => {document.getElementById('status').textContent = text;};
+  const feedback = (text, bad = false) => {
+    const box = document.getElementById('notice');box.textContent = '';
+    box.className = 'bar' + (bad ? ' warn' : '');box.setAttribute('role',bad ? 'alert' : 'status');
+    box.append(el('div',{textContent:(bad ? '⚠ ' : '✓ ')+text}),button('Dismiss',() => {box.textContent='';box.className='';}));
+    if (bad) {const last = problems[0];if (last?.text === text) {last.count++;last.at=Date.now();} else problems.unshift({text,count:1,at:Date.now()});problems.splice(30);}
+  };
+  const callTool = async (name, args = {}) => {
+    const result = await rpc('tools/call',{name,arguments:args});
+    if (result?.isError) throw new Error(result.content?.[0]?.text || 'Tool error');
+    const value = result?.structuredContent;
+    if (!value) throw new Error('Host returned no structured result.');
+    if (value.ok === false || value.refused || value.error) throw new Error(why(value));
+    return value;
+  };
+  // The server injects the resource identity. Display mode cannot grant thread permissions.
+  const resetView = () => {snap=null;team=null;overview=null;threadId=null;readOk=false;readError=null;confirmingAuto=false;showOlder=false;deskPick=null;pickedSpace=null;unfolded.clear();expanded.clear();openFiles.clear();drafts.clear();teamRevision++;teamAt=0;teamError=null;};
+  const setScope = (global, ready) => {
+    if (globalMode !== global || identityReady !== ready) {generation++;resetView();}
+    globalMode=global;identityReady=ready;window.__agentInbox.globalMode=global;render();
+  };
+  const canMutate = () => identityReady && !globalMode && readOk && !!snap?.session?.threadId;
+  const blocked = () => !canMutate() || !!actionCount;
+  const currentSpace = () => InboxProduct.selectedSpace(team,snap?.session,pickedSpace);
+  const selectTab = next => {tab=next;deskPick=null;render();if (next !== 'inbox' && !globalMode) void refreshTeam();};
+  const renderHeader = () => {
+    document.getElementById('session').textContent = globalMode ? 'All sessions · read-only overview' : snap?.session ? snap.session.name + (currentSpace() ? '@'+currentSpace().device+' · '+currentSpace().space : '') : 'Reading this session…';
+    const tabs = document.getElementById('tabs');tabs.textContent='';
+    if (globalMode) {tabs.append(el('span',{className:'note',textContent:'Open a real conversation below to deliver messages or change settings.'}));return;}
+    const waiting = InboxView.groups(snap).waiting.length;
+    for (const id of InboxProduct.tabs) {const b=button(({inbox:'Inbox',team:'Team',settings:'Settings'})[id]+(id === 'inbox' && waiting ? ' · '+waiting : id === 'settings' && problems.length ? ' ⚠' : ''),() => selectTab(id),{className:tab === id ? 'primary' : ''});b.setAttribute('aria-pressed',String(tab === id));tabs.append(b);}
+  };
+  const refreshTeam = async () => {
+    if (globalMode || !identityReady) return;
+    if (teamLoading) {teamQueued=true;return;}
+    const g=generation,revision=teamRevision;teamLoading=true;render();
+    try {const r=await callTool('inbox_team',{});if (g !== generation || revision !== teamRevision) return;team=r.team;teamError=null;teamAt=Date.now();}
+    catch (e) {if (g === generation && revision === teamRevision) {teamError=e.message;teamAt=Date.now();feedback('Team unavailable: '+e.message,true);}}
+    finally {if (g === generation) {teamLoading=false;render();if (teamQueued) {teamQueued=false;void refreshTeam();}}}
+  };
+  const action = async (name,args,success) => {
+    if (!canMutate()) {feedback('Cannot act until this conversation’s inbox is read successfully.',true);return null;}
+    const g=generation;actionCount++;render();
+    try {
+      const r=await callTool(name,args);if (g !== generation) return null;
+      feedback(r.published === false && team?.joined ? 'Saved locally; remote publication is pending.' : success || 'Saved.');
+      if (!['inbox_dismiss','inbox_restore','auto_enable','auto_disable'].includes(name)) {teamRevision++;void refreshTeam();}
+      return r;
+    } catch (e) {if (g === generation) feedback('Action failed: '+e.message,true);return null;}
+    finally {if (g === generation) {actionCount--;render();void load();}}
+  };
+  // Re-read immediately before reserve. Never deliver an old rendered message after a host read failure.
+  const consumerVisible = () => document.visibilityState !== 'hidden';
+  const isAutoLive = a => a?.state === 'active' && a.consumerActive === true;
+  const freshThread = async (g, consumer=false) => {
+    if (!identityReady || globalMode) throw new Error('Open a real conversation to deliver messages.');
+    let r;
+    try {r=await callTool('inbox_list',consumer && hostCanSend && consumerVisible() ? {consumer:true} : {});} catch (e) {if (g === generation) {readOk=false;readError=e.message;render();}throw e;}
+    if (g !== generation || globalMode || !identityReady) throw new Error('Conversation changed; nothing was delivered.');
+    if (!r.session?.threadId || (threadId && r.session.threadId !== threadId)) {readOk=false;readError='Conversation identity changed; reopen the panel.';render();throw new Error(readError);}
+    snap=r;threadId=r.session.threadId;readOk=true;readError=null;window.__agentInbox.session=r.session;return r;
+  };
+  const deliverText = m => m.deliveryText || ('Message from '+m.sender+':\n\n'+m.body);
+  // Retry only the idempotent terminal record. The host submit must never be retried.
+  const recordDelivery = async (id,status,g) => {
+    try {await callTool('inbox_finish',{id,status});}
+    catch (error) {
+      if (g !== generation || !identityReady || globalMode) throw error;
+      await callTool('inbox_finish',{id,status});
+    }
+  };
+  const deliver = async (m,mode,g=generation) => {
+    const autoGeneration=autoRevision;
+    const autoAllowed=() => mode !== 'auto' || (hostCanSend && consumerVisible() && !manualFence && autoRevision === autoGeneration);
+    if (!canMutate() || inFlight.has(m.id) || !autoAllowed()) return null;
+    inFlight.add(m.id);render();
+    let reserved=false, sent=false;
+    try {
+      const fresh=await freshThread(g),current=[...fresh.messages,...fresh.unaddressed].find(x => x.id === m.id);
+      if (!current || current.status !== 'pending') {if (mode !== 'manual') return null;throw new Error('Message is no longer waiting.');}
+      if (mode !== 'manual' && (!current.to || current.to !== fresh.session.threadId)) throw new Error('Only addressed messages can enter an automatic queue.');
+      if (!autoAllowed()) return null;
+      if (mode === 'auto' && (!isAutoLive(fresh.auto) || current.noAuto || current.approvedBy || current.seq <= fresh.auto.cutoff)) return null;
+      if (mode === 'approved' && current.approvedBy !== fresh.session.threadId) return null;
+      const r=await callTool('inbox_reserve',{id:m.id,mode,epoch:fresh.auto?.epoch});reserved=true;
+      if (g !== generation || globalMode || !identityReady || !readOk) throw new Error('Conversation context changed after reservation; not sent.');
+      if (mode === 'auto') {
+        // A panel may sleep while the reservation is outstanding. Never use a
+        // late result to submit under an expired/replaced Auto generation.
+        let currentGrant=false;
+        if (autoAllowed()) {
+          try {currentGrant=(await callTool('inbox_check_auto',{id:m.id})).current === true;} catch (_) {}
+        }
+        if (!currentGrant || !autoAllowed() || g !== generation || globalMode || !identityReady || !readOk) {
+          await recordDelivery(m.id,'unknown',g);reserved=false;
+          if (g === generation) feedback('Auto is no longer ready. The reserved message was not sent or retried.');
+          return null;
+        }
+      }
+      const delivered = await rpc('ui/message',{role:'user',content:[{type:'text',text:deliverText(r.message)}]});
+      if (delivered?.isError || delivered?.error || delivered?.ok === false) throw new Error(delivered.error?.message || delivered.content?.[0]?.text || 'Host refused delivery.');
+      sent=true;
+      try {await recordDelivery(m.id,'submitted',g);} catch (e) {if (g === generation) feedback('Queued, but delivery status could not be saved. Do not resend. '+e.message,true);return true;}
+      if (g === generation) feedback('Delivered the message from '+(displaySender(m) || 'Unknown sender')+'.');return true;
+    } catch (e) {
+      if (reserved && !sent) {try {await recordDelivery(m.id,'unknown',g);} catch (_) {}}
+      if (g === generation) feedback((reserved ? 'Delivery outcome unknown; not retried: ' : 'Not delivered: ')+e.message,true);
+      return false;
+    } finally {inFlight.delete(m.id);if (g === generation) render();}
+  };
+  const manualDeliver = async m => {await deliver(m,'manual');void load();};
+  const runQueue = async () => {
+    if (queueRunning || !canMutate() || !hostCanSend || !consumerVisible()) return;
+    const g=generation,autoGeneration=autoRevision,a=snap.auto || {state:'off'},sid=snap.session.threadId;
+    const due=snap.messages.filter(m => m.status === 'pending' && m.to === sid && (m.approvedBy === sid || (!manualFence && isAutoLive(a) && !m.approvedBy && !m.noAuto && m.seq > a.cutoff))).sort((a,b) => a.seq-b.seq);
+    if (!due.length) return;
+    queueRunning=true;
+    try {for (const m of due) {if (g !== generation || !canMutate()) break;const mode=m.approvedBy === sid ? 'approved' : 'auto';if(mode==='auto' && (manualFence || autoGeneration!==autoRevision)) break;const result=await deliver(m,mode,g);if (result !== true) {if (result === false && mode === 'auto' && g === generation && autoGeneration === autoRevision && !manualFence && canMutate()) {try {await callTool('auto_disable',{epoch:a.epoch,reason:'Auto stopped after a delivery failure; nothing was retried.'});} catch (e) {feedback('Could not pause Auto: '+e.message,true);}}break;}}}
+    finally {queueRunning=false;if (g === generation) void load();}
+  };
+  const setMode = async on => {
+    if (blocked()) return;
+    confirmingAuto=false;
+    const g=generation, revision=++autoRevision;
+    // Fence already-running reservations immediately, even when auto_disable
+    // or the following snapshot is delayed or fails. Only an explicit enable
+    // acknowledged for this panel may clear that local fence.
+    manualFence=true;
+    const result=await action(on ? 'auto_enable' : 'auto_disable',{},on ? 'Auto is on for this conversation.' : 'Switched to Manual.');
+    if (on && result?.auto?.state === 'active' && g===generation && revision===autoRevision) {
+      manualFence=false;
+      void load();
+    }
+  };
+  const copy = async text => {try {await navigator.clipboard.writeText(text);feedback('Copied.');} catch (e) {feedback('Copy failed. Select and copy this text manually:',true);document.getElementById('notice').append(el('pre',{className:'file',textContent:text}));}};
+  const toggleFile = async (m,index) => {
+    const key=m.id+':'+index,g=generation;
+    if (openFiles.has(key)) {openFiles.delete(key);render();return;}
+    openFiles.set(key,{loading:true});render();
+    try {const r=await callTool('inbox_attachment',{id:m.id,index});if (g === generation && openFiles.has(key)) openFiles.set(key,{text:r.file.text,truncated:r.file.truncated});}
+    catch (e) {if (g === generation) {openFiles.set(key,{error:e.message});feedback('Attachment unavailable: '+e.message,true);}}
+    if (g === generation) render();
+  };
+  const files = m => (m.attachments || []).flatMap((a,index) => {
+    const key=m.id+':'+index,shown=openFiles.get(key),b=button('📎 '+a.name+' · '+(a.size < 1024 ? a.size+' B' : Math.round(a.size/1024)+' KB'),() => toggleFile(m,index),{className:'link'});b.setAttribute('aria-expanded',String(!!shown));
+    if (!shown) return [b];
+    const preview=shown.loading ? el('div',{className:'note',textContent:'Loading…'}) : shown.error ? el('div',{className:'note',textContent:shown.error}) : el('pre',{className:'file',textContent:shown.text+(shown.truncated ? '\n… preview cut at 64 KB' : '')});
+    const reveal=shown.text !== undefined ? button('Show in folder',async () => {try {await callTool('inbox_reveal',{id:m.id,index});} catch (e) {feedback('Could not reveal attachment: '+e.message,true);}},{className:'link'}) : null;
+    return [el('div',{className:'stack'},[el('div',{className:'row'},[b,reveal]),preview])];
+  });
+  const setIgnored = async (m,ignored) => {await action(ignored ? 'inbox_dismiss' : 'inbox_restore',{id:m.id},ignored ? 'Ignored; not sent.' : 'Restored; it waits for a manual click.');};
+  const card = m => {
+    const done=isDone(m),origin=remote(m),busy=inFlight.has(m.id),disabled=blocked() || busy;
+    if (done && !unfolded.has(m.id)) return el('article',{className:'msg folded row'},[
+      el('div',{className:'message-head'},[messageHead(m),el('div',{className:'meta message-preview',textContent:doneLabel(m)+' · '+(m.preview || '')+((m.attachments || []).length ? ' · 📎'+m.attachments.length : '')})]),
+      button('Show message',() => {unfolded.add(m.id);render();}),
+      m.status === 'dismissed' ? button('Undo',() => setIgnored(m,false),{disabled}) : null]);
+    const actions=[];
+    if (m.status === 'pending') actions.push(button(busy ? 'Delivering…' : m.approvedBy ? 'Approved · delivering…' : 'Deliver to this chat',() => manualDeliver(m),{className:'primary',disabled:disabled || !!m.approvedBy}));
+    if (m.status === 'pending' && m.to === snap.session.threadId && !m.approvedBy) actions.push(button('Ignore',() => setIgnored(m,true),{disabled}));
+    if (m.status === 'dismissed') actions.push(button('Undo',() => setIgnored(m,false),{disabled}));
+    if (done) actions.push(button('Copy text',() => copy(m.body)),button('Close',() => {unfolded.delete(m.id);render();},{className:'link'}));
+    const longer=m.body?.trim() !== m.preview?.trim(),open=done || expanded.has(m.id);
+    if (!done && longer) actions.push(button(open ? 'Show less' : 'Show all',() => {expanded.has(m.id) ? expanded.delete(m.id) : expanded.add(m.id);render();},{className:'link'}));
+    return el('article',{className:'msg stack'+(m.status === 'pending' ? ' new' : '')},[
+      messageHead(m),
+      origin?.to?.startsWith('@') ? el('div',{className:'note',textContent:'Sent to this machine’s front desk ('+origin.to+').'}) : null,
+      !m.to ? el('div',{className:'note',textContent:'Not addressed to a session · manual delivery only.'}) : null,
+      done || m.status === 'submitting' ? el('div',{className:'note',textContent:doneLabel(m) || 'Delivering…'}) : null,
+      el('div',{className:'body',textContent:open || !longer ? m.body : m.preview}),...files(m),el('div',{className:'row actions'},actions)]);
+  };
+  const waitingLabel = (count, oldest) => {
+    if (!Number.isSafeInteger(count) || count < 1) return '';
+    const minutes=Number.isFinite(oldest) && oldest>0 ? Math.max(0,Math.floor((Date.now()/1000-oldest)/60)) : null;
+    return count+' waiting'+(minutes===null ? '' : ' · oldest '+(minutes<1 ? 'under a minute' : minutes+' min'));
+  };
+  const threadBacklog = s => {
+    const rows=(s?.messages || []).filter(m => m.status==='pending' && m.to===s.session?.threadId);
+    const oldest=rows.reduce((t,m)=>Number.isFinite(m.receivedAt)&&m.receivedAt>0 ? Math.min(t,m.receivedAt) : t, Infinity);
+    return waitingLabel(rows.length,oldest);
+  };
+  const renderInbox = (target) => {
+    const box=target || document.getElementById('content');box.textContent='';if (!snap) return;
+    const a=snap.auto || {state:'off'},on=a.state === 'active';
+    const live=isAutoLive(a) && hostCanSend && consumerVisible() && readOk && !manualFence;
+    const backlog=threadBacklog(snap);
+    const unavailable = hostCanSend
+      ? 'Auto is enabled, but the delivery panel is not ready. Open this conversation’s Agent Msg Inbox to resume.'
+      : 'Auto is enabled, but this Codex host did not declare text delivery support. Messages stay queued.';
+    box.append(el('div',{className:'stack'},[el('div',{className:'row'},[el('span',{className:'note',textContent:'Delivery'}),button(commonText('delivery.manual'),() => on && setMode(false),{className:!on ? 'primary' : '',disabled:blocked(),'aria-pressed':!on}),button(commonText('delivery.auto'),() => {if (!on) {confirmingAuto=true;render();}},{className:on ? 'primary' : '',disabled:blocked(),'aria-pressed':on})]),
+      el('div',{className:'note',textContent:on ? (live ? 'Auto is ready in this conversation panel.' : unavailable) : 'Each message waits for your Deliver.'}),
+       backlog ? el('div',{className:on&&!live?'bar warn':'note',textContent:backlog}) : null,
+      a.pausedReason ? el('div',{className:'bar warn',textContent:a.pausedReason}) : null]));
+    if (confirmingAuto && !on) box.append(el('div',{className:'bar stack'},[el('div',{textContent:'Auto delivers every message addressed to this conversation, including those waiting now. It stays on until switched to Manual. Unaddressed and restored messages still need a click.'}),el('div',{className:'row'},[button('Turn on Auto',() => setMode(true),{className:'primary',disabled:blocked()}),button('Cancel',() => {confirmingAuto=false;render();})])]));
+    box.append(...InboxTemplate.renderInboxSections(snap, {
+      showOlder, section, waitingCard: card, recentCard: card,
+      empty: () => [el('div',{className:'empty',textContent:'No messages waiting for '+snap.session.name+'.'})],
+      recentControls: older => el('div',{className:'row'},[
+        older ? button(showOlder ? 'Older ▴' : 'Older ▾',() => {showOlder=!showOlder;render();}) : null,
+        button('Fold recent',() => {showOlder=false;unfolded.clear();render();})]),
+    }));
+    const others=(snap.otherSessions || []).filter(s => s.pending);
+    if (others.length) box.append(el('details',{className:'section stack'},[el('summary',{textContent:'Other sessions · '+others.reduce((n,s) => n+s.pending,0)+' waiting'}),...others.map(s => el('div',{className:'row'},[el('span',{className:'address',textContent:s.name+' · '+s.pending}),s.link ? button('Open',() => rpc('ui/open-link',{url:s.link}).catch(e => feedback('Could not open: '+e.message,true))) : null]))]));
+  };
+  const conversationLink = s => typeof s.link === 'string' && /^codex:\/\/threads\/[A-Za-z0-9_-]+$/.test(s.link) ? s.link : null;
+  const openConversation = async url => {
+    try {const result=await rpc('ui/open-link',{url});if(result?.isError || result?.error || result?.ok === false)throw new Error(why(result));}
+    catch (e) {feedback('Could not open: '+e.message,true);render();}
+  };
+  const localPending = sessions => {
+    const waiting=(sessions || []).filter(s => Number.isSafeInteger(s.pending) && s.pending > 0);
+    if (!waiting.length) return null;
+    return el('details',{className:'section stack'},[el('summary',{textContent:'Local sessions with waiting messages'}),...waiting.map(s => {
+      const url=conversationLink(s);
+      return el('div',{className:'row'},[el('span',{className:'address',textContent:s.name+' · '+s.pending+' waiting'}),url ? button('Open',() => openConversation(url)) : null]);
+    })]);
+  };
+  const productSession = () => ({...snap?.session,id:snap?.session?.threadId});
+  const productState = () => ({headerAlreadyShown:true,tab,session:productSession(),space:currentSpace(),waiting:InboxView.groups(snap).waiting.length,team,
+    capabilities:{delivery:true,auto:true,rename:canMutate(),summary:canMutate(),share:canMutate()&&!!team?.spaces?.length,setName:canMutate()&&!!team?.spaces?.length,frontDesk:canMutate()},
+    loading:teamLoading,error:teamError,busy:blocked()||teamLoading,
+    problems:problems.map(p=>({title:p.text,detail:new Date(p.at).toLocaleTimeString()+(p.count>1?' · ×'+p.count:'')}))});
+  const productPrimitives = {
+    t:commonText,stack:(...children)=>el('div',{className:'stack'},children),row:(...children)=>el('div',{className:'row between'},children),
+    title:text=>el('h2',{textContent:text}),strong:text=>el('strong',{textContent:text}),address:text=>el('div',{className:'address',textContent:text}),badge:text=>el('span',{className:'badge',textContent:text}),
+    muted:text=>el('div',{className:'note',textContent:text}),warning:text=>el('div',{className:'bar warn',textContent:text}),feedback:text=>el('div',{className:'note',textContent:text}),
+    nav:children=>el('div',{className:'row tabs'},children),section,card:children=>el('div',{className:'msg stack'},children),
+    button:(text,run,opts={})=>button(text,run,{className:opts.primary?'primary':'',disabled:!!opts.disabled,'aria-pressed':!!opts.pressed}),
+    select:(title,value,options,changed)=>{const select=el('select',{value});for(const opt of options)select.append(el('option',{value:opt.value,textContent:opt.label,selected:opt.value===value}));select.onchange=()=>changed(select.value);return el('label',{},[title,select]);},
+    field:(key,title,value,help,save,disabled)=>field(key,title,value,help,key==='name'?32:key==='summary'?140:null,save,key.startsWith('display')),
+  };
+  const deskFor = space => team?.desks?.[space] || snap?.desks?.[space] || team?.desk;
+  const productDeskConfirmation = () => !deskPick?null:el('div',{className:'bar stack'},[
+    el('div',{textContent:'Change the front desk in '+deskPick.space+' from '+(deskFor(deskPick.space)?.name || 'no one')+' to '+(deskPick.target==='default'?'machine default':deskPick.target==='none'?'no one':snap.session.name)+'? The previous session is notified.'}),
+    el('div',{className:'row'},[button('Confirm change',async()=>{
+      const pick=deskPick;
+      if (!pick || teamLoading || teamError || currentSpace()?.relayError || currentSpace()?.space !== pick.space) return;
+      const r=await action('inbox_front_desk',{target:pick.target,space:pick.space},'Front desk changed.');if(r&&deskPick===pick){deskPick=null;render();}
+    },{disabled:blocked()||teamLoading||!!teamError||!!currentSpace()?.relayError}),button('Cancel',()=>{deskPick=null;render();})]),
+  ]);
+  const renderTeam = () => {
+    const state=productState(),space=state.space;
+    // Add Codex-specific presence to each directory row without changing shared composition.
+    const presence=new Map((space?.machines || []).filter(m=>!m.me).map(m=>[m.name,m.lastSeen]));
+    const primitives={...productPrimitives,address:name=>{
+      if (!presence.has(name)) return productPrimitives.address(name);
+      const seen=presence.get(name),valid=Number.isFinite(seen)&&seen>0;
+      const now=Number.isFinite(team?.now)?team.now:Date.now()/1000;
+      const label=valid && now-seen<90 ? 'Online' : 'Last seen '+(valid ? new Date(seen*1000).toLocaleString() : 'never');
+      return productPrimitives.row(productPrimitives.address(name),productPrimitives.muted(label));
+    }};
+    state.busy=state.busy||!!teamError||!!space?.relayError;
+    const selectedDesk=deskFor(space?.space);
+    return el('div',{className:'stack'},[InboxProduct.team(state,primitives,{refresh:()=>void refreshTeam(),space:value=>{pickedSpace=value;deskPick=null;render();},
+      desk:(target,space)=>{deskPick={target,space};render();},management:()=>el('div',{className:'stack'},[
+        selectedDesk?.name && selectedDesk.threadId && selectedDesk.threadId !== snap.session.threadId ? primitives.muted('Current holder · '+selectedDesk.name) : null,
+        productDeskConfirmation(),
+      ])}),localPending(team?.local)]);
+  };
+  const field = (key,title,value,help,maxLength,save,machineName = false) => {
+    const input=el('input',{value:drafts.has(key) ? drafts.get(key) : value || '',...(maxLength ? {maxLength} : {}),disabled:blocked()});
+    const submit=button('Save',null,{type:'submit',disabled:blocked()});
+    const notice=el('div',{className:'note',role:'status'});
+    const updateValidation=() => {
+      const invalid=machineName && !validDisplayNameLength(input.value);
+      input.setAttribute('aria-invalid',String(invalid));
+      submit.disabled=blocked() || invalid;
+      notice.textContent=invalid ? 'Display name exceeds 64 UTF-8 bytes.' : help;
+      return !invalid;
+    };
+    updateValidation();
+    input.oninput=() => {drafts.set(key,input.value);updateValidation();};
+    const form=el('form',{className:'field stack'},[el('label',{},[title,el('div',{className:'row'},[input,submit])]),notice]);
+    form.onsubmit=async e => {e.preventDefault();if (blocked() || !updateValidation()) return;const g=generation,r=await save(machineName ? normalizeDisplayName(input.value) : input.value);if (r && g === generation) {drafts.delete(key);render();}};return form;
+  };
+  const renderSettings = () => InboxProduct.settings(productState(),{
+    ...productPrimitives, section:(title,children)=>section(title,children,
+      title==='Problems' && problems.length ? button('Clear',()=>{problems.length=0;render();}) : null),
+  },{
+    rename:name=>action('inbox_rename',{name},'Session renamed.'),summary:text=>action('inbox_summary',{text},'Summary saved.'),
+    share:(on,space)=>action('inbox_share',{on,space},'Sharing saved.'),setName:(name,space)=>action('inbox_set_name',{name,space},'Display name saved.'),
+    about:'Agent Msg Delivery · checks messages every 3 seconds and team every 30 seconds while open.',
+  });
+  const renderOverview = () => {
+    const box=document.getElementById('content');box.textContent='';
+    box.append(button('Copy app-wide link',() => copy('codex://plugins/agent-inbox@agent-msg-delivery/app/inbox_home')));
+    box.append(el('p',{className:'note overview-hint',textContent:'App-wide entry: a read-only overview. To keep it discoverable, open Agent Msg Inbox from Codex’s Explore menu and pin it to the sidebar. Delivery and Auto are available only inside a real conversation.'}));
+    if (!overview) {box.append(el('p',{className:'note',textContent:'Reading sessions…'}));return;}
+    box.append(section('Waiting · '+(overview.waiting || 0),(overview.sessions || []).map(s => el('article',{className:'msg row between'},[
+      el('div',{className:'stack'},[el('b',{textContent:s.name}),el('span',{className:'note',textContent:(s.host || '')+' · '+(waitingLabel(s.pending || 0,s.oldestPendingAt) || '0 waiting')+(s.auto === 'active' && s.host === 'codex' ? (s.consumerActive === true ? ' · Auto ready' : ' · Auto enabled; delivery panel not ready') : '')}),s.summary ? el('span',{className:'note',textContent:s.summary}) : null]),
+      s.link ? button('Open conversation',() => rpc('ui/open-link',{url:s.link}).catch(e => feedback('Could not open: '+e.message,true))) : null]))));
+    if (overview.unaddressed) box.append(el('div',{className:'bar note',textContent:overview.unaddressed+' unaddressed message(s). Open the conversation that should receive them and click Deliver.'}));
+  };
+  const render = () => {
+    renderHeader();document.getElementById('tabs').hidden=!globalMode;document.getElementById('session').hidden=!globalMode;
+    document.getElementById('refresh').hidden=!globalMode&&tab==='team';
+    if(globalMode){renderOverview();return;}
+    const content=document.getElementById('content');
+    if(!snap){content.textContent=readError?'Inbox unavailable. Delivery is disabled until Refresh succeeds.':'Loading inbox…';return;}
+    if(tab==='settings'&&content.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&!blocked())return;
+    content.replaceChildren(InboxProduct.shell(productState(),productPrimitives,{tab:selectTab,inbox:()=>{const box=el('div',{className:'stack'});renderInbox(box);return box;},team:renderTeam,settings:renderSettings}));
+  };
+  const load = async () => {
+    if (!identityReady) return;
+    if (loading) {loadQueued=true;return;}
+    const g=generation, hadReadError=!!readError;loading=true;
+    try {
+      if (globalMode) {const view=await callTool('inbox_overview',{});if (g !== generation) return;overview=view;}
+      else await freshThread(g,true);
+      if (g !== generation) return;
+      readError=null;
+      const key=viewKey(globalMode ? [overview,(overview?.sessions || []).map(s=>waitingLabel(s.pending,s.oldestPendingAt))] : [snap,threadBacklog(snap)]);
+      if (hadReadError || key !== lastView) {lastView=key;render();}
+      setStatus('Updated '+new Date().toLocaleTimeString());if (!globalMode) void runQueue();
+    } catch (e) {
+      if (g !== generation) return;
+      if (/No Codex session id/.test(e.message)) {readOk=false;identityReady=false;readError=e.message;feedback('This panel cannot identify a conversation. Reopen Agent Msg Inbox inside a conversation, or use the app-wide sidebar entry for a read-only overview.',true);setStatus('No conversation identity · delivery disabled');render();}
+      else {readOk=false;readError=e.message;feedback('Inbox unavailable: '+e.message+'. Delivery is disabled until a successful read.',true);render();setStatus('Read failed · retrying every 3 seconds');}
+    } finally {loading=false;if (loadQueued) {loadQueued=false;void load();}}
+  };
+  window.addEventListener('message',event => {
+    if (event.source !== window.parent) return;
+    const msg=event.data;if (!msg || msg.jsonrpc !== '2.0') return;
+    if ('id' in msg && !('method' in msg)) {const waiter=pending.get(msg.id);if (!waiter) return;pending.delete(msg.id);clearTimeout(waiter.timer);msg.error ? waiter.reject(new Error(msg.error.message || 'Host RPC error')) : waiter.resolve(msg.result);return;}
+    if ('id' in msg && msg.method) window.parent.postMessage({jsonrpc:'2.0',id:msg.id,result:{}},'*');
+    // Display context is presentation only; resource identity owns delivery permission.
+    if (msg.method === 'ui/notifications/host-context-changed') {hostContext={...hostContext,...msg.params};window.__agentInbox.hostContext=hostContext;}
+  });
+  document.getElementById('refresh').onclick=() => {void load();if (!globalMode && tab !== 'inbox') void refreshTeam();};
+  window.addEventListener('visibilitychange',() => {
+    if (globalMode || !identityReady) return;
+    // Fence an in-flight handoff when hidden; a still-bound visible panel
+    // always refreshes before delivery resumes.
+    if (!consumerVisible()) {autoRevision++;render();}
+    else void load();
+  });
+  window.addEventListener('pagehide',() => {generation++;identityReady=false;clearInterval(timer);for (const waiter of pending.values()) {clearTimeout(waiter.timer);waiter.reject(new Error('Panel closed.'));}pending.clear();});
+  rpc('ui/initialize',{appInfo:{name:'agent-inbox',version:'0.6.3'},appCapabilities:{},protocolVersion:'2026-01-26'}).then(async result => {
+    notify('ui/notifications/initialized');hostContext=result?.hostContext;window.__agentInbox.hostContext=hostContext;
+    // Check the host's initialize result, never display context or model/tool args.
+    const textCapability=result?.hostCapabilities?.message?.text;
+    hostCanSend=textCapability === true || (!!textCapability && typeof textCapability === 'object' && !Array.isArray(textCapability));
+    // A global surface never invokes inbox_list (which registers a session), reserve, ui/message or Auto.
+    setScope(SURFACE !== 'thread',SURFACE === 'thread' || SURFACE === 'global');
+    window.__agentInbox.surface=SURFACE;
+    if (!identityReady) {setStatus('Unknown panel resource identity · read-only; reopen Agent Msg Inbox from Codex.');return;}
+    setStatus('Connected.');void load();
+    timer=setInterval(() => {void load();if (!globalMode && tab !== 'inbox' && Date.now()-teamAt > 30000) void refreshTeam();},3000);
+  },e => {feedback('Handshake failed: '+e.message,true);setStatus('Not connected.');});
+})();
+</script></body></html>

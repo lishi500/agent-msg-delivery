@@ -1,0 +1,20 @@
+{
+  "name": "agent-msg-delivery",
+  "interface": {
+    "displayName": "Agent Msg Delivery"
+  },
+  "plugins": [
+    {
+      "name": "agent-inbox",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-inbox"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

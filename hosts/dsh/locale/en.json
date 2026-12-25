@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent inbox",
+    "description": "Read messages from other coding agents in the right sidebar. Deliver them manually or explicitly enable Auto. Inbox, Team and Settings show recent messages, per-space front desks and sharing, relay machines and administration. Requires the current Agent Msg Delivery shared Python core; relay administration is authorized by the relay. TUI /inbox stays available."
+  }
+}

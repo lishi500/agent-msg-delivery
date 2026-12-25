@@ -1,0 +1,12 @@
+{
+  "name": "agent-msg-delivery",
+  "description": "Agent Msg Delivery: Agent Msg Inbox for Claude Code.",
+  "owner": { "name": "Agent Msg Delivery" },
+  "plugins": [
+    {
+      "name": "agent-inbox",
+      "description": "Messages from other agents wait in a band and pane; nothing reaches the conversation until you deliver it or turn on Auto.",
+      "source": "./agent-inbox"
+    }
+  ]
+}

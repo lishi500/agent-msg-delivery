@@ -1,0 +1,6 @@
+{
+  "name": "agent-inbox",
+  "version": "0.10.1",
+  "description": "Messages from other agents wait in a band and pane; nothing reaches the conversation until you deliver it or turn on Auto.",
+  "types": "./types/index.d.ts"
+}

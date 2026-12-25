@@ -1,0 +1,947 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Msg Inbox</title>
+<style>
+:root{--fg:var(--color-text-primary,#1f1f1f);--dim:#7a7a7a;--line:rgba(127,127,127,.28);--card:rgba(128,128,128,.05);--row:rgba(128,128,128,.08);
+  --accent:#d97757;--ok:#2e7d32;--warn:#b26a00;--info:#3b6fd8;--off:#8a8a8a;--on:#fff;--page:#fff;--scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--fg:var(--color-text-primary,#e8e8e8);--dim:#9a9a9a;--ok:#6cc070;--warn:#e0a040;--info:#7ea2f0;--on:#111;--page:#181818;--scheme:dark}}
+/* The host's theme wins: the system's light or dark, which the media query reports, may not be Cursor's. */
+:root[data-theme=dark]{--fg:var(--color-text-primary,#e8e8e8);--dim:#9a9a9a;--ok:#6cc070;--warn:#e0a040;--info:#7ea2f0;--on:#111;--page:#181818;--scheme:dark}
+*{box-sizing:border-box}
+html,body{overflow-x:hidden}
+#app,.body,.col,.card,.mrow,.line,.row>*{min-width:0;max-width:100%}
+select{max-width:100%;font:inherit;font-size:12px}
+input,select,pre{color-scheme:var(--scheme)}
+body.page{background:var(--page);padding:14px 16px}
+body{font:13px system-ui,-apple-system,sans-serif;margin:0;padding:12px;color:var(--fg);background:transparent}
+button{font:inherit;font-size:12px;padding:3px 10px;border-radius:7px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.plain{border:none;padding:2px 4px;color:var(--info)}
+button.plain.dim{color:var(--dim)}
+button[disabled]{opacity:.45;cursor:default}
+input{font:12px ui-monospace,monospace;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;min-width:0;flex:1}
+.col{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mono{font-family:ui-monospace,monospace;font-size:12px}
+.dim{color:var(--dim)}
+.cap{font-size:11px}
+.foot{font-size:12px}
+.label{font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .info{color:var(--info)} .accent{color:var(--accent)} .off{color:var(--off)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.head>div{flex-shrink:1;min-width:0}
+.head h1{font-size:15px;margin:0}
+.tabs{display:flex;gap:4px;margin:8px 0 10px}
+.tabs button{border-radius:8px;padding:4px 12px}
+.tabs button.on{background:var(--fg);color:var(--color-background-primary,var(--on));border-color:var(--fg)}
+.body{display:flex;flex-direction:column;gap:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.card.waiting{border-color:var(--accent)}
+.card.bad{border-color:var(--warn)}
+.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 8px;border-radius:6px;background:var(--row)}
+.message-sender{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.message-source{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 5px;max-width:100%;overflow-wrap:anywhere}
+.mrow{padding:6px 10px;border-radius:6px;background:var(--row);display:flex;flex-direction:column;gap:3px}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:14px;text-align:center}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px ui-monospace,monospace}
+pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px}
+.body-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.tag{font-size:11px;font-weight:600}
+</style></head>
+<body>
+<div id="app"><div class="dim">Connecting…</div></div>
+<script>
+(() => {
+  // --- host bridge (MCP Apps over postMessage) -----------------------------------------------------------
+  let nextId = 1;
+  const pending = new Map(), timers = [];
+  const requestDeadline = 30000;
+  let generation = 0, closed = false, bindTimer;
+  const isCurrent = epoch => !closed && epoch === generation;
+  const assertCurrent = epoch => { if (!isCurrent(epoch)) throw new Error('Inbox context changed'); };
+  function cancelRequests() {
+    for (const {timer, reject} of pending.values()) { clearTimeout(timer); reject(new Error('Inbox context changed')); }
+    pending.clear();
+  }
+  const rpc = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    if (closed) return reject(new Error('Inbox panel closed'));
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(method + ' timed out')); }, requestDeadline);
+    pending.set(id, {resolve, reject, timer});
+    try { window.parent.postMessage({jsonrpc: '2.0', id, method, params}, '*'); }
+    catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
+  });
+  const notify = (method, params) => window.parent.postMessage({jsonrpc: '2.0', method, params: params || {}}, '*');
+  window.__agentInbox = {};
+  window.addEventListener('message', event => {
+    if (closed || event.source !== window.parent) return;
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== '2.0') return;
+    if ('id' in msg && !('method' in msg)) {
+      const waiter = pending.get(msg.id);
+      if (!waiter) return;
+      pending.delete(msg.id); clearTimeout(waiter.timer);
+      msg.error ? waiter.reject(new Error(msg.error.message || JSON.stringify(msg.error))) : waiter.resolve(msg.result);
+      return;
+    }
+    if ('id' in msg && msg.method) { window.parent.postMessage({jsonrpc: '2.0', id: msg.id, result: {}}, '*'); return; }
+    if (msg.method === 'ui/notifications/tool-result') bind(msg.params || {});
+    if (msg.method === 'ui/notifications/host-context-changed') setTheme(msg.params?.theme ?? msg.params?.hostContext?.theme);
+  });
+  // Two places, one panel. In the chat it is an MCP App: a one-line bar, the only thing that can type a message into
+  // the chat. Beside the chat it is a page of this machine's own server (bin/side.py) with the key of one chat.
+  const place = window.parent === window && window.location && window.location.pathname === '/inbox' ? window.location : null;
+  const KEY = place ? place.hash.slice(1) : '';
+  const SIDE = /^[0-9a-f]{64}$/.test(KEY);
+  let CHAT = SIDE ? new URLSearchParams(place.search).get('chat') : null, started = false, theme = null;
+  const setTheme = value => {
+    if (!['light', 'dark'].includes(value) || value === theme) return;
+    theme = value;
+    document.documentElement.setAttribute('data-theme', value);
+  };
+  const post = async body => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), requestDeadline);
+    try {
+      const r = await fetch('/rpc', {method: 'POST', signal: stop.signal, headers: {'Content-Type': 'application/json', 'X-Inbox-Key': KEY}, body: JSON.stringify(body)});
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
+      return data;
+    } catch (error) { throw error instanceof TypeError ? new Error('Cursor or its Agent Msg Inbox plugin is not running') : error; }
+    finally { clearTimeout(timer); }
+  };
+  const callTool = async (name, args, epoch = generation) => {
+    assertCurrent(epoch);
+    if (!CHAT) throw new Error('this panel is not bound to a chat');
+    const body = {name, arguments: Object.assign({}, args || {}, {chat: CHAT})};
+    const result = SIDE ? await post(body) : await rpc('tools/call', body);
+    assertCurrent(epoch);
+    if (result && result.isError) throw new Error((result.content && result.content[0] && result.content[0].text) || 'tool error');
+    if (!result?.structuredContent) throw new Error(name + ' returned no inbox data');
+    return result.structuredContent;
+  };
+  const openLink = async url => { if (SIDE) window.open(url, '_blank', 'noopener'); else await rpc('ui/open-link', {url}); };
+
+  // --- helpers -------------------------------------------------------------------------------------------
+  const h = (tag, props, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k.startsWith('on')) {
+        const epoch = generation;
+        node.addEventListener(k.slice(2), event => { if (isCurrent(epoch)) return v(event); });
+      }
+      else if (k in node) node[k] = v;
+      else node.setAttribute(k, v);
+    }
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false) node.append(c);
+    return node;
+  };
+  const btn = (text, onclick, cls, extra) => h('button', Object.assign({class: cls || '', textContent: text, onclick}, extra || {}));
+  const clock = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+  const ago = s => s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago';
+  const short = (t, n) => (n = n || 60, t.length > n ? t.slice(0, n - 1) + '…' : t);
+  const kb = n => n < 1024 ? n + ' B' : Math.round(n / 1024) + ' KB';
+  const section = (title, body, right) => h('div', {class: 'col'}, h('div', {class: 'row', style: 'justify-content:space-between'}, h('span', {class: 'label'}, title), right || null), body);
+
+  const ONLINE_S = 300, ACTIVE_S = 600;
+  const RANK = {member: 1, admin: 2, master: 3};
+  const VIS = {front: ['Front desk', 'accent'], shared: ['Shared', 'ok'], reply: ['Replies only', 'info'], local: ['Local only', 'off']};
+  const STATUS = {pending: ['Waiting', 'accent'], submitting: ['Delivering…', 'accent'], submitted: ['Delivered', 'ok'],
+                  unknown: ['Result unknown · not sent again', 'warn'], dismissed: ['Ignored · not sent', 'off']};
+  // BEGIN GENERATED: inbox-i18n
+  // Source: ui/templates/inbox-i18n.js — regenerate with python3 ui/build.py.
+  // Shared UI string lookup. This file is a build input, not a runtime dependency.
+  const InboxI18n = (() => {
+
+
+    const data = JSON.parse(
+      "{" +
+      "  \"en\": {" +
+      "    \"catalogs\": {" +
+      "      \"common\": {" +
+      "        \"2–32 lowercase letters, digits or dashes.\": \"2–32 lowercase letters, digits or dashes.\"," +
+      "        \"About\": \"About\"," +
+      "        \"Agent Msg Inbox\": \"Agent Msg Inbox\"," +
+      "        \"Cancel\": \"Cancel\"," +
+      "        \"Close\": \"Close\"," +
+      "        \"Confirm change\": \"Confirm change\"," +
+      "        \"Copied.\": \"Copied.\"," +
+      "        \"Copy text\": \"Copy text\"," +
+      "        \"Deliver\": \"Deliver\"," +
+      "        \"Delivered\": \"Delivered\"," +
+      "        \"Delivering…\": \"Delivering…\"," +
+      "        \"Display name\": \"Display name\"," +
+      "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"Each space sees only sessions shared in it. Change the front desk in Team.\"," +
+      "        \"Fold recent\": \"Fold recent\"," +
+      "        \"Front desk\": \"Front desk\"," +
+      "        \"Ignored · not sent\": \"Ignored · not sent\"," +
+      "        \"Inbox\": \"Inbox\"," +
+      "        \"Local only\": \"Local only\"," +
+      "        \"Machine\": \"Machine\"," +
+      "        \"Message delivery and Auto are unavailable in this host.\": \"Message delivery and Auto are unavailable in this host.\"," +
+      "        \"Messages wait for Deliver unless Auto is enabled.\": \"Messages wait for Deliver unless Auto is enabled.\"," +
+      "        \"Name\": \"Name\"," +
+      "        \"No one\": \"No one\"," +
+      "        \"No problems so far.\": \"No problems so far.\"," +
+      "        \"Not on a relay: only local sessions can message each other.\": \"Not on a relay: only local sessions can message each other.\"," +
+      "        \"Nothing shared yet\": \"Nothing shared yet\"," +
+      "        \"Older\": \"Older\"," +
+      "        \"One line shown next to the session. Empty clears it.\": \"One line shown next to the session. Empty clears it.\"," +
+      "        \"Other machine\": \"Other machine\"," +
+      "        \"Other machines\": \"Other machines\"," +
+      "        \"Problems\": \"Problems\"," +
+      "        \"Reading the team…\": \"Reading the team…\"," +
+      "        \"Recent\": \"Recent\"," +
+      "        \"Refresh\": \"Refresh\"," +
+      "        \"Replies only\": \"Replies only\"," +
+      "        \"Result unknown · not sent again\": \"Result unknown · not sent again\"," +
+      "        \"Save\": \"Save\"," +
+      "        \"Saved.\": \"Saved.\"," +
+      "        \"Settings\": \"Settings\"," +
+      "        \"Shared\": \"Shared\"," +
+      "        \"Shared here\": \"Shared here\"," +
+      "        \"Show all\": \"Show all\"," +
+      "        \"Show less\": \"Show less\"," +
+      "        \"Show message\": \"Show message\"," +
+      "        \"Space\": \"Space\"," +
+      "        \"Team\": \"Team\"," +
+      "        \"Team view truncated\": \"Team view truncated\"," +
+      "        \"This machine\": \"This machine\"," +
+      "        \"This session\": \"This session\"," +
+      "        \"Unknown sender\": \"Unknown sender\"," +
+      "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\"," +
+      "        \"Use machine default\": \"Use machine default\"," +
+      "        \"Use this session\": \"Use this session\"," +
+      "        \"Waiting\": \"Waiting\"," +
+      "        \"What it works on\": \"What it works on\"," +
+      "        \"Who can reach it\": \"Who can reach it\"," +
+      "        \"admin\": \"admin\"," +
+      "        \"delivery.auto\": \"Auto\"," +
+      "        \"delivery.manual\": \"Manual\"," +
+      "        \"delivery.mode\": \"Delivery mode\"," +
+      "        \"delivery.unavailable\": \"Delivery unavailable\"," +
+      "        \"master\": \"master\"," +
+      "        \"member\": \"member\"," +
+      "        \"no one\": \"no one\"," +
+      "        \"none\": \"none\"" +
+      "      }" +
+      "    }," +
+      "    \"label\": \"English\"" +
+      "  }," +
+      "  \"zh-CN\": {" +
+      "    \"catalogs\": {" +
+      "      \"common\": {" +
+      "        \"2–32 lowercase letters, digits or dashes.\": \"2 至 32 个小写字母、数字或连字符。\"," +
+      "        \"About\": \"关于\"," +
+      "        \"Agent Msg Inbox\": \"鸿雁\"," +
+      "        \"Cancel\": \"取消\"," +
+      "        \"Close\": \"关闭\"," +
+      "        \"Confirm change\": \"确认更换\"," +
+      "        \"Copied.\": \"已复制。\"," +
+      "        \"Copy text\": \"复制正文\"," +
+      "        \"Deliver\": \"投递\"," +
+      "        \"Delivered\": \"已投递\"," +
+      "        \"Delivering…\": \"正在投递…\"," +
+      "        \"Display name\": \"显示名称\"," +
+      "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"每个空间只能看到在其中共享的会话。可在团队页更改前台。\"," +
+      "        \"Fold recent\": \"收起最近记录\"," +
+      "        \"Front desk\": \"前台\"," +
+      "        \"Ignored · not sent\": \"已忽略，未投递\"," +
+      "        \"Inbox\": \"收件箱\"," +
+      "        \"Local only\": \"仅本机\"," +
+      "        \"Machine\": \"设备\"," +
+      "        \"Message delivery and Auto are unavailable in this host.\": \"此宿主不支持手动或自动投递。\"," +
+      "        \"Messages wait for Deliver unless Auto is enabled.\": \"未开启自动投递时，消息会等待手动投递。\"," +
+      "        \"Name\": \"名称\"," +
+      "        \"No one\": \"无人\"," +
+      "        \"No problems so far.\": \"暂无问题记录。\"," +
+      "        \"Not on a relay: only local sessions can message each other.\": \"尚未连接中继，仅本机会话可通信。\"," +
+      "        \"Nothing shared yet\": \"暂无共享会话\"," +
+      "        \"Older\": \"更早记录\"," +
+      "        \"One line shown next to the session. Empty clears it.\": \"显示在会话旁的一行简介。留空可清除。\"," +
+      "        \"Other machine\": \"其他设备\"," +
+      "        \"Other machines\": \"其他设备\"," +
+      "        \"Problems\": \"问题记录\"," +
+      "        \"Reading the team…\": \"正在读取团队…\"," +
+      "        \"Recent\": \"最近记录\"," +
+      "        \"Refresh\": \"刷新\"," +
+      "        \"Replies only\": \"仅回复\"," +
+      "        \"Result unknown · not sent again\": \"结果未知，不会重发\"," +
+      "        \"Save\": \"保存\"," +
+      "        \"Saved.\": \"已保存。\"," +
+      "        \"Settings\": \"设置\"," +
+      "        \"Shared\": \"已共享\"," +
+      "        \"Shared here\": \"在此空间共享\"," +
+      "        \"Show all\": \"展开全文\"," +
+      "        \"Show less\": \"收起\"," +
+      "        \"Show message\": \"展开消息\"," +
+      "        \"Space\": \"空间\"," +
+      "        \"Team\": \"团队\"," +
+      "        \"Team view truncated\": \"团队信息已截断\"," +
+      "        \"This machine\": \"本机\"," +
+      "        \"This session\": \"当前会话\"," +
+      "        \"Unknown sender\": \"未知发件人\"," +
+      "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"最多 64 个 UTF-8 字节；留空仅显示设备名。\"," +
+      "        \"Use machine default\": \"使用本机默认前台\"," +
+      "        \"Use this session\": \"使用当前会话\"," +
+      "        \"Waiting\": \"待处理\"," +
+      "        \"What it works on\": \"正在做什么\"," +
+      "        \"Who can reach it\": \"谁可以联系此会话\"," +
+      "        \"admin\": \"管理员\"," +
+      "        \"delivery.auto\": \"自动\"," +
+      "        \"delivery.manual\": \"手动\"," +
+      "        \"delivery.mode\": \"投递模式\"," +
+      "        \"delivery.unavailable\": \"暂不支持投递\"," +
+      "        \"master\": \"所有者\"," +
+      "        \"member\": \"成员\"," +
+      "        \"no one\": \"无人\"," +
+      "        \"none\": \"无\"" +
+      "      }" +
+      "    }," +
+      "    \"label\": \"简体中文\"" +
+      "  }" +
+      "}"
+    )
+    const owns = (object, key) =>
+      Object.prototype.hasOwnProperty.call(object, key)
+    const locales = () => Object.keys(data).map(id => ({ id, label: data[id].label }))
+    const ids = Object.keys(data)
+    const canonical = (tag) => {
+      // baseName removes Unicode extensions without stripping script or region.
+      try { return new Intl.Locale(tag).baseName.toLowerCase() }
+      catch (_) { return '' }
+    }
+    const fullTag = (tag) => {
+      try { return new Intl.Locale(tag).toString().toLowerCase() }
+      catch (_) { return '' }
+    }
+    const tags = new Map(ids.map(id => [fullTag(id), id]))
+    const resolve = (requested) => {
+      if (typeof requested !== 'string') return 'en'
+      const raw = requested.trim().replace(/_/g, '-').toLowerCase()
+      const literal = ids.find(id => id.toLowerCase() === raw)
+      if (literal) return literal
+      const exact = tags.get(fullTag(raw))
+      if (exact !== undefined) return exact
+      const tag = canonical(raw)
+      if (!tag) return 'en'
+      const parts = tag.split('-')
+      for (let count = parts.length; count > 0; count--) {
+        const match = tags.get(parts.slice(0, count).join('-'))
+        if (match !== undefined) return match
+      }
+      // When the sole supported translation of a language is regional (e.g.
+      // zh-CN), allow the language-only preference to find it too. Never choose
+      // arbitrarily between multiple supported regional translations.
+      const family = ids.filter(id => canonical(id).split('-')[0] === parts[0])
+      return family.length === 1 ? family[0] : 'en'
+    }
+    const read = (locale, namespace) => {
+      if (!owns(data, locale)) return undefined
+      const catalogs = data[locale].catalogs
+      return owns(catalogs, namespace) ? catalogs[namespace] : undefined
+    }
+    const t = (locale, key,
+      params = undefined, namespace = 'common') => {
+      const id = resolve(locale)
+      const candidates = [read(id, namespace), read(id, 'common'), read('en', namespace), read('en', 'common')]
+      const dictionary = candidates.find(entries => entries !== undefined && owns(entries, key))
+      const value = dictionary === undefined ? key : dictionary[key]
+      if (params == null) return value
+      return value.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}(?!\})/g, (match, name) => owns(params, name) ? String(params[name]) : match)
+    }
+    const catalog = (namespace = 'common') => Object.fromEntries(ids.map(id => [id, {
+      ...read('en', 'common'), ...read('en', namespace), ...read(id, 'common'), ...read(id, namespace),
+    }]))
+    return { locales, resolve, t, catalog }
+  })()
+  // END GENERATED: inbox-i18n
+  const commonText = (key) => InboxI18n.t('en',key)
+  // BEGIN GENERATED: inbox-model
+  // Source: ui/templates/inbox-model.js — regenerate with python3 ui/build.py.
+  // Pure view policy shared by Web and Claude. Type annotations marked `@ts` are
+  // emitted only into the TypeScript target by build.py.
+  const InboxView = (() => {
+
+
+
+    const defaultRecent = 3
+    const maxRecent = 30
+    const isFinished = (message) =>
+      message.status === 'submitted' || message.status === 'unknown' || message.status === 'dismissed'
+    const clean = (value) => typeof value === 'string' ? value.trim() : ''
+    const source = (message) => {
+      const origin = message.origin
+      const device = origin?.device
+      return device && device.trim() && device !== 'relay' ? origin : null
+    }
+    const compact = (value, limit) => {
+      const points = Array.from(value)
+      return points.length > limit ? points.slice(0, limit - 1).join('') + '…' : value
+    }
+    const senderLabel = (message, fallback = 'Unknown sender') => {
+      const { origin } = message
+      const preferred = [message.displaySender, origin?.displayName, origin?.sender].map(clean).find(Boolean)
+      if (preferred) return preferred
+      const raw = clean(message.sender), device = clean(source(message)?.device), space = clean(origin?.space)
+      // Keep local names intact, including addresses like alice@example.test. Only
+      // shorten a legacy qualified address when its structured origin matches.
+      if (device) {
+        for (const suffix of space ? [`@${device}.${space}`, `@${device}`] : [`@${device}`]) {
+          const index = raw.lastIndexOf(suffix)
+          if (index <= 0) continue
+          const tail = raw.slice(index + suffix.length)
+          if (!tail || (tail.startsWith(' (') && tail.endsWith(')'))) return compact(raw.slice(0, index), 36)
+        }
+      }
+      return raw ? compact(raw, 36) : fallback
+    }
+    const sourceLabel = (origin, translate = key => key) => {
+      const space = clean(origin?.space)
+      return origin ? translate('Other machine') + (space ? ' · ' + compact(space, 16) : '') : ''
+    }
+    const groups = (snapshot) => {
+      const all = [...(snapshot?.messages || []), ...(snapshot?.unaddressed || [])]
+      const ascending = (a, b) => (a.seq ?? 0) - (b.seq ?? 0)
+      return {
+        waiting: all.filter(message => !isFinished(message)).sort(ascending),
+        recent: all.filter(isFinished).sort((a, b) => ascending(b, a)),
+      }
+    }
+    const visibleRecent = (recent, showOlder = false) =>
+      recent.slice(0, showOlder ? maxRecent : defaultRecent)
+    const normalizeDisplayName = (value) => value.trim().replace(/\s+/gu, ' ')
+    const displayNameBytes = 64
+    const validDisplayNameLength = (value) =>
+      new TextEncoder().encode(normalizeDisplayName(value)).length <= displayNameBytes
+
+    return { defaultRecent, maxRecent, isFinished, source, sourceLabel, senderLabel, groups, visibleRecent,
+      displayNameBytes, normalizeDisplayName, validDisplayNameLength }
+  })()
+  // END GENERATED: inbox-model
+  // BEGIN GENERATED: inbox-template
+  // Source: ui/templates/inbox-template.js — regenerate with python3 ui/build.py.
+  // Shared Web composition, independent of DOM, React, host state or transport.
+  // Each adapter supplies its own primitives and event-handling card/actions.
+  const InboxTemplate = (() => {
+    const renderCardHeader = (message, { stack, sender, metadata, formatTime, translate = key => key }) => {
+      const name = InboxView.senderLabel(message, translate('Unknown sender'))
+      const source = InboxView.source(message)
+      const parts = [formatTime(message.receivedAt)]
+      if (source) parts.push(`${translate('Machine')}: ${source.device}`)
+      if (message.origin?.space?.trim()) parts.push(`${translate('Space')}: ${message.origin.space}`)
+      return stack(sender(name), metadata(parts.filter(Boolean).join(' · '), source))
+    }
+
+    // Always show Waiting, then the optional host slot, then nonempty Recent.
+    // Keep original message objects for delivery; the template only chooses what to render.
+    const renderInboxSections = (snapshot, { showOlder, section, waitingCard, recentCard,
+      empty, recentControls, betweenSections = null, waitingLimit, translate = key => key,
+      showZeroWaiting = true }) => {
+      const { waiting, recent } = InboxView.groups(snapshot)
+      const visibleWaiting = waitingLimit === undefined ? waiting : waiting.slice(0, waitingLimit)
+      const visibleRecent = InboxView.visibleRecent(recent, showOlder)
+      const olderCount = Math.max(0, Math.min(recent.length, InboxView.maxRecent) - InboxView.defaultRecent)
+      const nodes = [section(translate('Waiting') + (waiting.length || showZeroWaiting ? ' · ' + waiting.length : ''),
+        waiting.length ? visibleWaiting.map(waitingCard) : empty())]
+      if (betweenSections != null) nodes.push(betweenSections)
+      if (recent.length) nodes.push(section(translate('Recent') + ' · ' + recent.length,
+        visibleRecent.map(recentCard), recentControls?.(olderCount, recent)))
+      return nodes
+    }
+    return { renderCardHeader, renderInboxSections }
+  })()
+  // END GENERATED: inbox-template
+  const { isFinished: done, source: remote, senderLabel } = InboxView;
+  const messageHead = (m, formatTime = clock) => InboxTemplate.renderCardHeader(m, {
+    stack: (name, meta) => h('div',{class:'col grow'},name,meta),
+    sender: name => h('bdi',{class:'message-sender',title:name},name),
+    metadata: (text, origin) => h('span',{class:origin ? 'message-source' : 'cap dim'},text),
+    formatTime,
+  });
+
+  // --- state ---------------------------------------------------------------------------------------------
+  let snap = null, team = null, teamAt = 0, tab = 'inbox';
+  let notice = null, problems = [], seenAt = 0, down = null;
+  let confirmAuto = false, modeHelp = false, showOlder = false, delivering = false;
+  let picked = null, confirmKick = null, confirmDesk = null, inviteText = null, showHere = true;
+  const expanded = new Set(), changing = new Set(), manageOpen = new Set(), files = new Map();
+  let lastJson = '', autoIntent = 0, manualFence = false, modePending = false;
+  const auto = () => (snap && snap.auto) || {state: 'off'};
+  const autoAllowed = (intent, grant) => !manualFence && !modePending && !down && intent === autoIntent
+    && Number.isSafeInteger(grant) && auto().state === 'active' && auto().epoch === grant;
+  const busy = () => !!(snap && snap.chat && snap.chat.busy);
+  // Beside the chat: whether the bar inside the chat (or, in the new Agents Window, the listener its agent started)
+  // runs, so that an approved message goes in without a new turn.
+  const barRuns = () => !SIDE || !!(snap && snap.views && (snap.views.panel || snap.views.listener));
+
+  const ok = text => { notice = {tone: 'ok', text, at: Date.now()}; draw(true); };
+  const fail = (kind, title, detail) => {
+    const last = problems[0];
+    if (last && last.title === title && last.detail === detail) { last.count++; last.at = Date.now(); }
+    else problems.unshift({kind, title, detail: String(detail), at: Date.now(), count: 1});
+    problems = problems.slice(0, 30);
+    notice = {tone: 'bad', title, detail: String(detail)};
+    draw(true);
+  };
+  const act = async (kind, failTitle, fn, success) => {
+    const epoch = generation;
+    try { const r = await fn(); if (!isCurrent(epoch)) return null; if (success) ok(typeof success === 'function' ? success(r) : success); return r; }
+    catch (error) { if (isCurrent(epoch)) fail(kind, failTitle, error.message || error); return null; }
+    finally { if (isCurrent(epoch)) { lastJson = ''; load(); } }
+  };
+
+  // --- delivery (one transport attempt per message: reserve must succeed before ui/message) ---------------
+  const deliverText = m => m.deliveryText || ('Message from ' + m.sender + ':\n\n' + m.body);
+  const deliver = async (m, mode) => {
+    const epoch = generation;
+    if (down) throw new Error('Read the inbox successfully before delivering');
+    const intent = autoIntent, grant = auto().epoch;
+    if (mode === 'auto' && !autoAllowed(intent, grant)) throw new Error('Auto authorization changed');
+    const reserved = await callTool('inbox_reserve', {id: m.id, mode, epoch: grant}, epoch);
+    let accepted = false;
+    try {
+      if (mode === 'auto') {
+        if (!autoAllowed(intent, grant)) throw new Error('Auto authorization changed before handoff');
+        const check = await callTool('inbox_check_auto_handoff', {id: m.id, epoch: grant}, epoch);
+        if (check.checked !== true || !autoAllowed(intent, grant)) throw new Error('Auto authorization changed before handoff');
+      }
+      assertCurrent(epoch);
+      const result = await rpc('ui/message', {role: 'user', content: [{type: 'text', text: deliverText(reserved.message)}]});
+      // MCP Apps defines a result object with optional isError; an empty result is valid.
+      accepted = !!result && typeof result === 'object' && !Array.isArray(result)
+        && !result.isError && !result.error && result.ok !== false;
+      if (!accepted) throw new Error('Cursor did not confirm acceptance');
+      await callTool('inbox_finish', {id: m.id, status: 'submitted'}, epoch);
+    } catch (error) {
+      if (!accepted && isCurrent(epoch)) {
+        try { await callTool('inbox_finish', {id: m.id, status: 'unknown'}, epoch); } catch (_) {}
+      }
+      throw new Error((accepted ? 'Cursor accepted the handoff, but recording failed. ' : 'Delivery outcome unknown. ') + error.message + ' Do not resend.');
+    }
+  };
+  // While the agent works, entering a message would stop its turn (Cursor's default queue setting). So Deliver
+  // then holds the message, and the stop hook enters it the moment the turn ends.
+  const manualDeliver = async m => {
+    if (down) return fail('delivery', 'Not delivered', 'Read the inbox successfully before delivering');
+    // Beside the chat nothing can type into it: this approves the message, and the bar in the chat or the stop hook puts it in.
+    if (SIDE) return act('delivery', 'Not delivered', () => callTool('inbox_approve', {id: m.id}), busy()
+      ? 'The agent is working: this message goes in when its reply ends.' : barRuns() ? 'Going into the chat now.' : 'Approved: it goes in after the next reply in this chat, or once you type /inbox there.');
+    if (busy() && m.to) return act('delivery', 'Not held', () => callTool('inbox_approve', {id: m.id}), 'The agent is working: this message goes in when its reply ends.');
+    if (busy()) return fail('delivery', 'Not delivered', 'the agent is working in this chat; deliver this one after its reply ends');
+    return act('delivery', 'Not delivered', () => deliver(m, 'manual'), 'Cursor accepted the message from ' + senderLabel(m) + '.');
+  };
+  // What the user approved while the agent worked, and (with Auto on) new messages for this chat.
+  const runQueue = async () => {
+    if (SIDE || delivering || down || !snap || busy()) return;
+    const epoch = generation;
+    const a = auto(), intent = autoIntent;
+    const approved = snap.messages.concat(snap.unaddressed).filter(m => m.status === 'pending' && m.approvedBy === snap.session.threadId).map(m => [m, 'approved']);
+    const autoDue = autoAllowed(intent, a.epoch) ? snap.messages.filter(m => m.status === 'pending' && !m.approvedBy && !m.noAuto && (m.seq || 0) > a.cutoff).map(m => [m, 'auto']) : [];
+    const due = approved.concat(autoDue).sort((x, y) => x[0].seq - y[0].seq);
+    if (!due.length) return;
+    delivering = true;
+    const [m, mode] = due[0];  // one message per turn
+    try {
+      await deliver(m, mode);
+      if (!isCurrent(epoch) || !snap) return;
+      snap.chat = {busy: true};
+      ok('Cursor accepted the message from ' + senderLabel(m) + (mode === 'auto' ? ' (Auto).' : ' (you approved it).'));
+    } catch (error) {
+      if (!isCurrent(epoch)) return;
+      const reason = 'Delivery of the message from ' + senderLabel(m) + ' failed (' + error.message + '). Nothing was retried.';
+      if (mode === 'auto' && autoAllowed(intent, a.epoch)) {
+        manualFence = true; // Do not schedule another automatic handoff in this panel.
+        try { await callTool('auto_disable', {epoch: a.epoch, reason: 'Auto stopped: ' + reason}, epoch); } catch (_) {}
+      }
+      if (isCurrent(epoch) && (mode !== 'auto' || intent === autoIntent)) fail('delivery', 'Delivery not confirmed', reason);
+    } finally { if (isCurrent(epoch)) delivering = false; }
+    if (isCurrent(epoch)) load();
+  };
+
+  const toggleFile = async (m, i) => {
+    const key = m.id + ':' + i, epoch = generation;
+    if (files.has(key)) { files.delete(key); return draw(true); }
+    files.set(key, {loading: true}); draw(true);
+    try { const r = await callTool('inbox_attachment', {id: m.id, index: i}); if (isCurrent(epoch)) files.set(key, {text: r.file.text, truncated: r.file.truncated}); }
+    catch (error) { if (isCurrent(epoch)) files.set(key, {error: String(error.message || error)}); }
+    if (isCurrent(epoch)) draw(true);
+  };
+  const copy = async text => {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
+    if (!SIDE) return false;
+    const box = h('textarea', {value: text, style: 'position:fixed;opacity:0'});
+    document.body.append(box); box.select();
+    try { return document.execCommand('copy'); } catch (_) { return false; } finally { box.remove(); }
+  };
+
+  // --- Inbox tab -----------------------------------------------------------------------------------------
+  const multi = () => (snap && (snap.spaces || []).length > 1);
+  const card = (m, un) => {
+    const finished = done(m), open = expanded.has(m.id), r = remote(m), st = STATUS[m.status] || [m.status, 'dim'];
+    const longer = m.body.trim() !== m.preview.trim();
+    const when = finished && m.attempt && m.attempt.at ? 'received ' + clock(m.receivedAt) + ' · ' + (m.status === 'dismissed' ? 'ignored ' : m.status === 'unknown' ? 'attempted ' : 'delivered ') + clock(m.attempt.at) : clock(m.receivedAt);
+    const fileButtons = (m.attachments || []).map((a, i) => {
+      const shown = files.get(m.id + ':' + i);
+      return [btn('📎 ' + a.name + ' · ' + kb(a.size) + (shown ? ' ▾' : ''), () => toggleFile(m, i)),
+        shown ? (shown.loading ? h('div', {class: 'cap dim'}, 'Loading…') : shown.error ? h('div', {class: 'cap warn'}, shown.error)
+          : h('div', {class: 'col'}, h('pre', {class: 'file'}, shown.text + (shown.truncated ? '\n… preview cut at 64 KB' : '')),
+              h('div', {class: 'row'}, btn('Show in folder', () => act('session', 'Not shown', () => callTool('inbox_reveal', {id: m.id, index: i})), 'plain')))) : null];
+    });
+    const held = m.status === 'pending' && m.approvedBy;
+    return h('div', {class: 'card' + (m.status === 'pending' ? ' waiting' : ''), 'data-id': m.id},
+      messageHead(m, () => when),
+      r && (r.to || '').startsWith('@') ? h('div', {class: 'cap dim'}, 'Sent to this machine’s front desk') : null,
+      m.status !== 'pending' ? h('div', {class: 'cap ' + st[1]}, st[0]) : null,
+      m.status === 'unknown' && m.outcomeReason ? h('div', {class: 'cap dim'}, m.outcomeReason) : null,
+      un && m.status === 'pending' ? h('div', {class: 'cap warn'}, 'Not addressed to a session · deliver it from whichever chat should get it') : null,
+      held ? h('div', {class: 'cap accent'}, busy() ? 'Goes in when the current reply ends' : barRuns() ? 'Going into the chat…' : 'Goes in after the next reply') : null,
+      h('div', {class: 'body-text' + (open || finished || !longer ? '' : ' dim')}, open || finished || !longer ? m.body : m.preview),
+      fileButtons.length ? h('div', {class: 'col', style: 'align-items:flex-start'}, fileButtons) : null,
+      h('div', {class: 'row'},
+        m.status === 'pending' && !held ? btn(busy() && m.to ? 'Deliver after this reply' : 'Deliver', () => manualDeliver(m), 'primary') : null,
+        m.status === 'pending' && m.to && !held ? btn('Ignore', () => act('session', 'Not ignored', () => callTool('inbox_dismiss', {id: m.id}))) : null,
+        m.status === 'dismissed' ? btn('Undo', () => act('session', 'Not restored', () => callTool('inbox_restore', {id: m.id}))) : null,
+        finished ? btn('Copy text', async () => { const epoch = generation, copied = await copy(m.body); if (!isCurrent(epoch)) return;
+           if (copied) ok('Copied the message from ' + senderLabel(m) + '.');
+           else fail('session', 'Not copied', 'this panel may not use the clipboard; select the text instead'); }, 'plain') : null,
+        finished || longer ? btn(finished ? 'Close' : open ? 'Show less' : 'Show all', () => { open ? expanded.delete(m.id) : expanded.add(m.id); draw(true); }, 'plain dim') : null));
+  };
+  const line = (m, un) => {
+    if (expanded.has(m.id)) return card(m, un);
+    const st = STATUS[m.status] || [m.status, 'dim'];
+    return h('div', {class: 'line'},
+      h('div', {class: 'col grow'},
+        messageHead(m), h('span', {class: 'cap ' + st[1]}, st[0]),
+        h('span', {class: 'foot dim trunc'}, short(m.preview) +
+          ((m.attachments || []).length ? ' · 📎' + m.attachments.length : ''))),
+      btn('Show', () => { expanded.add(m.id); draw(true); }, 'plain', {'aria-label': 'Show the message from ' + senderLabel(m)}),
+      m.status === 'dismissed' ? btn('Undo', () => act('session', 'Not restored', () => callTool('inbox_restore', {id: m.id})), 'plain') : null);
+  };
+  const setAuto = async on => {
+    if (modePending && on) return;
+    const epoch = generation, intent = ++autoIntent;
+    const current = () => isCurrent(epoch) && intent === autoIntent;
+    confirmAuto = false;
+    manualFence = true; // Fence even before the host acknowledges Manual.
+    modePending = true;
+    draw(true);
+    try {
+      const r = await callTool(on ? 'auto_enable' : 'auto_disable', {}, epoch);
+      if (!current()) return;
+      if (r.auto && snap) snap = {...snap, auto: r.auto};
+      if (on && (r.auto?.state !== 'active' || !Number.isSafeInteger(r.auto.epoch))) throw new Error('Auto was not confirmed');
+      manualFence = !on;
+      ok(on ? 'Auto is on for this chat.' : 'Back to Manual.');
+    } catch (error) { if (current()) fail('session', on ? 'Auto not turned on' : 'Could not switch to Manual', error.message || error); }
+    finally {
+      if (current()) { modePending = false; lastJson = ''; draw(true); load(); }
+    }
+  };
+
+  const inboxTab = (snapshot, finished) => {
+    const a = auto(), autoOn = !manualFence && a.state === 'active';
+    const finishedIds = new Set(finished.map(m => m.id));
+    const recentOpen = showOlder || [...expanded].some(id => finishedIds.has(id));
+    const elsewhere = snap.otherSessions.reduce((n, o) => n + o.pending, 0);
+    return h('div', {class: 'body'},
+      h('div', {class: 'col'},
+        h('div', {class: 'row'}, h('span', {class: 'foot dim'}, 'Delivery'),
+          btn((autoOn ? '○' : '◉') + ' ' + commonText('delivery.manual'), () => { if (autoOn || modePending || a.state === 'active') return setAuto(false); }, 'plain' + (autoOn ? ' dim' : '')),
+          btn((autoOn ? '◉' : '○') + ' ' + commonText('delivery.auto'), () => { if (!autoOn && !modePending) { confirmAuto = true; draw(true); } }, 'plain' + (autoOn ? '' : ' dim')),
+          btn(modeHelp ? '? Hide' : '?', () => { modeHelp = !modeHelp; draw(true); }, 'plain dim')),
+        h('div', {class: 'cap dim'}, autoOn ? 'Auto since ' + clock(a.enabledAt) + ': messages go in when the agent is not working.' : 'Manual: each message waits for your Deliver.'),
+        busy() ? h('div', {class: 'cap accent'}, 'The agent is working in this chat: a delivered message goes in when its reply ends.') : null,
+        barRuns() ? null : h('div', {class: 'cap warn'}, 'Nothing can wake this chat now, so messages go in after its next reply. Type /inbox in the chat to let them in at once.'),
+        modeHelp ? h('div', {class: 'card'},
+          h('div', {class: 'foot'}, h('b', {}, 'Manual'), ': messages wait here until you press Deliver (or Ignore them).'),
+          h('div', {class: 'foot'}, h('b', {}, 'Auto'), ': every message for this chat goes in without a click, one per reply, when the agent is not working. Messages you restored after Ignore still wait for a click.')) : null,
+        confirmAuto && !autoOn ? h('div', {class: 'card', style: 'border-color:var(--accent)'},
+          h('div', {class: 'foot'}, 'Auto delivers every message for this chat without a click, including the ones waiting now. If the chat is closed they go in when it opens again. It stays on until you switch back to Manual.'),
+          h('div', {class: 'row'}, btn('Turn on Auto', () => setAuto(true), 'primary'), btn('Cancel', () => { confirmAuto = false; draw(true); }, 'plain dim'))) : null,
+        a.pausedReason ? h('div', {class: 'foot warn'}, a.pausedReason) : null),
+      InboxTemplate.renderInboxSections(snapshot, {
+        showOlder, waitingLimit: 30, showZeroWaiting: false,
+        section: (title, children, right) => section(title, h('div', {class: 'col'}, children), right),
+        waitingCard: m => card(m, !m.to), recentCard: m => line(m, !m.to),
+        empty: () => [h('div', {class: 'empty col'}, h('span', {class: 'dim'}, 'No messages waiting'), h('span', {class: 'cap dim'}, 'Messages for ' + snap.session.name + ' show up here.'))],
+        betweenSections: elsewhere > 0 ? h('div', {class: 'row'}, h('span', {class: 'foot dim'}, elsewhere + ' more waiting for other sessions on this machine'),
+          snap.otherSessions.filter(o => o.pending && o.link).map(o => btn('Open ' + o.name, () => act('session', 'Could not open ' + o.name, () => callTool('inbox_open', {session: o.threadId})), 'plain'))) : null,
+        recentControls: older => h('div', {class: 'row'},
+          recentOpen ? btn('▲', () => { showOlder = false; finishedIds.forEach(id => expanded.delete(id)); draw(true); }, 'plain dim')
+            : older ? btn('▼', () => { showOlder = true; draw(true); }, 'plain dim') : null,
+          !recentOpen && older ? h('span', {class: 'cap dim'}, older + ' older') : null),
+      }));
+  };
+
+  // --- Team tab: which space, who answers @machine, what is shared, who else is there, Invite ------------
+  const spaceViews = () => (team && team.spaces) || [];
+  const RR = {front: 3, shared: 2, reply: 1, local: 0};
+  const selected = () => {
+    const views = spaceViews();
+    if (!views.length) return null;
+    if (picked && views.some(v => v.space === picked)) return views.find(v => v.space === picked);
+    const reach = snap.session.reach || {};
+    return views.slice().sort((x, y) => RR[reach[y.space] || 'local'] - RR[reach[x.space] || 'local'])[0];
+  };
+  const reachIn = (s, sv) => (multi() ? (s.reach || {})[sv.space] || 'local' : s.visibility || 'local');
+  const teamTab = () => {
+    if (!team) return h('div', {class: 'dim'}, 'Reading the team…');
+    const cur = selected();
+    if (!cur) return h('div', {class: 'col'}, h('div', {class: 'dim'}, "Not on a relay: only this machine's sessions can message each other."),
+      h('div', {class: 'foot dim'}, 'To join a team, paste an invite to your coding agent.'));
+    const sp = multi() ? cur.space : '', key = cur.space;
+    const local = team.local || [];
+    const d = multi() ? (team.desks || {})[cur.space] : team.desk;
+    const deskName = d && d.source !== 'none' ? d.name : null;
+    const deskThread = d && d.source !== 'none' ? d.threadId || (local.find(s => s.name === d.name) || {}).threadId || '' : '';
+    const deskSummary = deskName ? ((local.find(s => s.name === deskName) || {}).summary || '') : '';
+    const choices = local.filter(s => s.current || s.pending || team.now - (s.lastSeen || 0) < ACTIVE_S || ['front', 'shared'].includes(reachIn(s, cur)));
+    const sharedHere = local.filter(s => reachIn(s, cur) === 'shared');
+    const role = (cur.me && cur.me.role) || 'member';
+    const others = (cur.machines || []).filter(m => !m.me);
+    const setDesk = (target, name) => act('session', 'Front desk not changed', () => callTool('inbox_front_desk', {target: target || 'none', space: sp}),
+      target ? name + ' answers @' + cur.device + (sp ? ' in ' + sp : '') + '.' : 'No one answers @' + cur.device + (sp ? ' in ' + sp : '') + '.');
+    const pick = value => {
+      if (value === deskThread) return;
+      const name = value ? (local.find(s => s.threadId === value) || {}).name || 'that session' : '';
+      if (deskName && deskName !== name) { confirmDesk = {target: value, name}; draw(true); } else setDesk(value, name);
+    };
+    const select = h('select', {onchange: e => pick(e.target.value)},
+      h('option', {value: '', selected: !deskThread}, 'No one (such messages show in every session)'),
+      choices.map(s => h('option', {value: s.threadId, selected: s.threadId === deskThread}, s.name + (s.summary ? ' · ' + short(s.summary, 40) : ''))));
+    const machine = m => {
+      const seen = m.lastSeen ? team.now - m.lastSeen : Infinity, online = seen < ONLINE_S;
+      const all = expanded.has('machine:' + key + ':' + m.name), ss = all ? m.sessions : m.sessions.slice(0, 4);
+      return h('div', {class: 'mrow'},
+        h('div', {class: 'row'}, h('b', {}, m.name), m.displayName ? h('span', {class: 'dim'}, '“' + m.displayName + '”') : null, h('span', {class: 'grow'}),
+          h('span', {class: 'cap ' + (online ? 'ok' : 'off')}, online ? '● online' : '○ seen ' + (seen === Infinity ? 'never' : ago(seen)))),
+        m.sessions.length ? ss.map(s => h('div', {class: 'foot trunc'}, h('span', {class: 'mono'}, s.name), s.front ? h('span', {class: 'accent'}, ' front desk') : null,
+          s.summary ? h('span', {class: 'dim'}, ' · ' + s.summary) : null)) : h('div', {class: 'foot dim'}, 'Nothing shared yet'),
+        m.sessions.length > 4 ? btn(all ? 'Show fewer' : 'Show all ' + m.sessions.length, () => { all ? expanded.delete('machine:' + key + ':' + m.name) : expanded.add('machine:' + key + ':' + m.name); draw(true); }, 'plain dim') : null);
+    };
+    const relay = (failTitle, action, args, success) => act('relay', failTitle, () => callTool('inbox_relay', {action, args, space: sp}), success);
+    const invite = async r => {
+      const epoch = generation;
+      try {
+        const out = await callTool('inbox_relay', {action: 'invite', args: [r], space: sp});
+        const text = out.invite.message;
+        const copied = await copy(text);
+        if (!isCurrent(epoch)) return;
+        if (copied) { inviteText = null; ok('Invite for a new ' + r + (sp ? ' of ' + sp : '') + ' copied. Paste it to them; their coding agent can join with it.'); }
+        else { inviteText = text; draw(true); }
+      } catch (error) { if (isCurrent(epoch)) fail('relay', 'No invite made', error.message); }
+      if (isCurrent(epoch)) { teamAt = 0; loadTeam(); }
+    };
+    const manage = () => h('div', {class: 'card'},
+      h('div', {class: 'row'}, role === 'master' ? btn('Invite an admin', () => invite('admin'), 'plain') : null,
+        btn('Open the web page', async () => { const r = await act('relay', 'The web page did not open', () => callTool('inbox_relay', {action: 'web', args: [], space: sp})); if (r) openLink(r.url).catch(e => fail('relay', 'The web page did not open', e.message)); }, 'plain')),
+      (cur.invites || []).map(i => h('div', {class: 'row'}, h('span', {class: 'foot grow trunc'}, 'Invite · ' + i.role + ' · until ' + clock(i.expires) + (i.note ? ' · ' + i.note : '')),
+        btn('Cancel', () => relay('Invite not cancelled', 'cancel-invite', [i.id], 'Invite cancelled; its code no longer works.'), 'plain dim'))),
+      others.map(m => {
+        const canKick = RANK[role] >= 2 && RANK[role] > RANK[m.role], canRole = role === 'master' && m.role !== 'master';
+        if (!canKick && !canRole) return null;
+        if (confirmKick === key + ':' + m.name) return h('div', {class: 'col'}, h('div', {class: 'foot warn'}, 'Remove ' + m.name + ' from the relay? It needs a new invite to come back.'),
+          h('div', {class: 'row'}, btn('Remove ' + m.name, () => { confirmKick = null; relay(m.name + ' not removed', 'kick', [m.name], m.name + ' was removed.'); }, 'primary'),
+            btn('Cancel', () => { confirmKick = null; draw(true); }, 'plain dim')));
+        return h('div', {class: 'row'}, h('span', {class: 'foot grow'}, m.name), m.role !== 'member' ? h('span', {class: 'tag ' + (m.role === 'master' ? 'accent' : 'info')}, m.role.toUpperCase()) : null,
+          canRole ? btn(m.role === 'admin' ? 'Make member' : 'Make admin', () => relay('Role of ' + m.name + ' not changed', 'role', [m.name, m.role === 'admin' ? 'member' : 'admin'], m.name + ' is now ' + (m.role === 'admin' ? 'a member.' : 'an admin.')), 'plain dim') : null,
+          canKick ? btn('Remove…', () => { confirmKick = key + ':' + m.name; draw(true); }, 'plain dim') : null);
+      }));
+    const isChanging = changing.has(key), isManaging = manageOpen.has(key);
+    return h('div', {class: 'body'},
+      multi() ? h('div', {class: 'row'}, h('span', {class: 'cap dim'}, 'Space'),
+        spaceViews().map(v => btn(v.space, () => { picked = v.space; draw(true); }, v.space === cur.space ? 'primary' : ''))) : null,
+      section('This machine · ' + cur.device, h('div', {class: 'col'},
+        h('div', {class: 'row'}, h('span', {class: 'mono'}, '@' + cur.device), h('span', {class: 'dim'}, '→'),
+          h('span', {class: 'grow trunc'}, deskName ? h('span', {class: 'mono'}, deskName) : h('span', {class: 'dim'}, 'no one'), deskSummary ? h('span', {class: 'dim'}, '  ' + short(deskSummary)) : null),
+          btn(isChanging ? 'Done' : 'Change', () => { isChanging ? changing.delete(key) : changing.add(key); confirmDesk = null; draw(true); }, 'plain dim')),
+        isChanging ? select : null,
+        isChanging && confirmDesk ? h('div', {class: 'card bad'}, h('div', {class: 'foot'}, deskName + ' answers @' + cur.device + ' now. ' + (confirmDesk.target ? 'Replace it with ' + confirmDesk.name + '?' : 'Leave it to no one?') + ' ' + deskName + ' gets a message saying so.'),
+          h('div', {class: 'row'}, btn(confirmDesk.target ? 'Replace' : 'No one', () => { const c = confirmDesk; confirmDesk = null; setDesk(c.target, c.name); }, 'primary'),
+            btn('Cancel', () => { confirmDesk = null; draw(true); }, 'plain dim'))) : null,
+        h('div', {class: 'foot trunc'}, h('span', {class: 'dim'}, 'Shared here: '), sharedHere.length ? h('span', {class: 'mono'}, sharedHere.map(s => s.name).join(' · ')) : h('span', {class: 'dim'}, 'none'))),
+        role !== 'member' ? h('span', {class: 'tag ' + (role === 'master' ? 'accent' : 'info')}, role.toUpperCase()) : null),
+      section('Other machines · ' + others.length, h('div', {class: 'col'},
+        cur.relayError ? h('div', {class: 'card bad'}, h('b', {class: 'warn'}, "⚠ Couldn't reach the relay"), h('div', {class: 'foot mono dim'}, short(cur.relayError, 240))) : null,
+        !others.length && !cur.relayError ? h('div', {class: 'dim'}, 'No one has joined yet.') : others.map(machine),
+        inviteText ? h('div', {class: 'card'}, h('div', {class: 'foot'}, 'Copying did not work here; copy the invite by hand:'), h('pre', {}, inviteText)) : null,
+        RANK[role] >= 2 && isManaging ? manage() : null),
+        RANK[role] >= 2 ? h('div', {class: 'row'}, btn('Invite', () => invite('member'), 'primary'),
+          btn(isManaging ? 'Manage ▾' : 'Manage ▸', () => { isManaging ? manageOpen.delete(key) : manageOpen.add(key); draw(true); }, 'plain dim')) : null));
+  };
+
+  // --- Settings tab --------------------------------------------------------------------------------------
+  const field = (title, value, help, save) => {
+    const input = h('input', {value, onkeydown: e => { if (e.key === 'Enter') save(input.value); }});
+    return h('div', {class: 'col'}, h('b', {class: 'foot'}, title), h('div', {class: 'row'}, input, btn('Save', () => save(input.value))), h('div', {class: 'cap dim'}, help));
+  };
+  const DISPLAY_NAME_BYTES = InboxView.displayNameBytes;
+  const saveDisplayName = (sv, value) => {
+    const name = InboxView.normalizeDisplayName(value);
+    if (!InboxView.validDisplayNameLength(value)) {
+      fail('relay', 'Display name not changed', 'Use at most ' + DISPLAY_NAME_BYTES + ' UTF-8 bytes.');
+      return;
+    }
+    return act('relay', 'Display name not changed', () => callTool('inbox_relay', {action: 'set-name', args: [name], space: multi() ? sv.space : ''}), name ? 'Display name saved.' : 'Display name cleared.');
+  };
+  const settingsTab = () => {
+    const s = snap.session, views = spaceViews(), name = s.name;
+    const at = (selected() || {}).device || 'this-machine';
+    const reachRow = (sv, v) => {
+      const isOn = v === 'shared' || v === 'front', args = sv ? {space: sv.space} : {};
+      return h('div', {class: 'row'}, sv ? h('b', {class: 'foot'}, sv.space) : null,
+        btn((isOn ? '○' : '◉') + ' Local only', () => { if (isOn) act('session', 'Still shared', () => callTool('inbox_share', Object.assign({on: false}, args)), 'Local only' + (sv ? ' in ' + sv.space : '') + ' now.'); }, 'plain' + (isOn ? ' dim' : '')),
+        btn((isOn ? '◉' : '○') + ' Shared', () => { if (!isOn) act('session', 'Not shared', () => callTool('inbox_share', Object.assign({on: true}, args)), 'Shared' + (sv ? ' in ' + sv.space : '') + ': machines there see it as ' + name + '@' + (sv ? sv.device : at) + '.'); }, 'plain' + (isOn ? '' : ' dim')),
+        h('span', {class: 'cap ' + VIS[v][1]}, VIS[v][0] + (v === 'front' ? ' of @' + (sv ? sv.device : at) : '')));
+    };
+    return h('div', {class: 'body'},
+      section('This chat', h('div', {class: 'card', style: 'gap:12px'},
+        field('Name', name, 'Other agents send to it as ' + name + '@' + at + '. 2 to 32 lowercase letters, digits or dashes.',
+          v => act('session', 'Not renamed', () => callTool('inbox_rename', {name: v}), 'This chat is now ' + v.trim().toLowerCase() + '.')),
+        field('What it works on', s.summary || '', 'One line other agents see next to its name, here and (if shared) on other machines. Empty clears it.',
+          v => act('session', 'Summary not saved', () => callTool('inbox_summary', {summary: v}), v.trim() ? 'Summary saved.' : 'Summary cleared.')),
+        views.length ? h('div', {class: 'col'}, h('b', {class: 'foot'}, 'Who can reach it'),
+          multi() ? views.map(sv => reachRow(sv, (s.reach || {})[sv.space] || 'local')) : reachRow(null, s.visibility || 'local'),
+          h('div', {class: 'cap dim'}, 'Each space only sees the chats shared in it. Who answers @machine: Team tab.')) : null)),
+      views.length ? section('This machine', h('div', {class: 'card', style: 'gap:12px'}, views.map(sv => field(multi() ? 'Display name in ' + sv.space : 'Display name', (sv.me && sv.me.displayName) || '',
+        'Shown to ' + (multi() ? 'machines in ' + sv.space : 'others') + ' next to ' + sv.device + '. Up to ' + DISPLAY_NAME_BYTES + ' UTF-8 bytes; leave blank to clear.',
+        v => saveDisplayName(sv, v))))) : null,
+      section('Problems' + (problems.length ? ' · ' + problems.length : ''), problems.length ? h('div', {class: 'col'}, problems.map(p => h('div', {class: 'mrow'},
+        h('div', {class: 'row'}, h('span', {class: 'tag ' + (p.kind === 'delivery' || p.kind === 'session' ? 'warn' : 'info')}, p.kind.toUpperCase()), h('b', {class: 'foot grow'}, p.title),
+          h('span', {class: 'cap dim'}, new Date(p.at).toLocaleTimeString() + (p.count > 1 ? ' · ×' + p.count : ''))),
+        h('div', {class: 'cap mono dim'}, short(p.detail, 400))))) : h('div', {class: 'dim'}, 'No problems so far.'),
+        problems.length ? btn('Clear', () => { problems = []; draw(true); }, 'plain dim') : null),
+      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.2 · checks for messages every 3 seconds'),
+        views.map(sv => h('div', {class: 'trunc'}, (multi() ? 'Space ' + sv.space + ': ' : 'Relay: ') + sv.relay + ' · as ' + sv.device + ' (' + ((sv.me && sv.me.role) || '?') + ')')),
+        views.length ? null : h('div', {}, 'Not on a relay: messages only between sessions on this machine.'))));
+  };
+
+  // --- the whole panel -----------------------------------------------------------------------------------
+  const draw = force => {
+    const app = document.getElementById('app');
+    if (!snap) return;
+    // Never redraw under the person's typing: a 3 s poll would throw their text away.
+    if (!force && document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+    if (notice && notice.tone === 'ok' && Date.now() - notice.at > 6000) notice = null;
+    const {waiting, recent: finished} = InboxView.groups(snap);
+    const cur = selected(), vis = multi() && cur ? (snap.session.reach || {})[cur.space] || 'local' : snap.session.visibility;
+    const unseen = problems.filter(p => p.at > seenAt).length;
+    const goTab = id => { tab = id; if (id === 'settings') seenAt = Date.now(); if (id === 'team') { teamAt = 0; loadTeam(); } draw(true); };
+    const tabBtn = (id, text) => btn(text, () => goTab(id), tab === id ? 'on' : '');
+    // A collapsed dashboard still delivers its authorized queue.
+    if (!showHere) {
+      const a = auto();
+      app.replaceChildren(h('div', {class: 'col'},
+        h('div', {class: 'row'}, h('b', {}, 'Agent Msg Inbox'),
+          h('span', {class: 'foot ' + (waiting.length ? 'accent' : 'dim')}, waiting.length ? waiting.length + ' waiting' : 'nothing waiting'),
+          h('span', {class: 'cap dim'}, !manualFence && a.state === 'active' ? 'Auto' : 'Manual'), busy() ? h('span', {class: 'cap accent'}, 'agent working') : null,
+          h('span', {class: 'grow'}),
+          snap.views && !snap.views.side ? h('span', {class: 'cap dim'}, '/inbox opens it beside the chat') : null,
+          btn('Show here', () => { showHere = true; draw(true); }, 'plain dim')),
+        notice && notice.tone === 'ok' ? h('div', {class: 'cap ok'}, '✓ ' + notice.text) : null,
+        notice && notice.tone === 'bad' ? h('div', {class: 'cap warn'}, '⚠ ' + notice.title + ': ' + short(notice.detail, 160)) : null,
+        down && down.fails >= 2 ? h('div', {class: 'cap warn'}, "⚠ Can't read the inbox: " + short(down.detail, 160)) : null));
+      return;
+    }
+    app.replaceChildren(...[
+      h('div', {class: 'head'}, h('h1', {}, 'Agent Msg Inbox'),
+        h('div', {class: 'row', style: 'justify-content:flex-end;min-width:0'},
+          h('span', {class: 'mono dim trunc'}, snap.session.name + (cur ? '@' + cur.device : '') + (multi() && cur ? '.' + cur.space : '')),
+          vis && cur ? h('span', {class: 'cap ' + VIS[vis][1]}, VIS[vis][0]) : null)),
+      SIDE ? null : h('div', {class: 'row'}, btn('Show less', () => { showHere = false; draw(true); }, 'plain dim')),
+      h('div', {class: 'tabs'}, tabBtn('inbox', waiting.length ? 'Inbox · ' + waiting.length : 'Inbox'), tabBtn('team', 'Team'),
+        tabBtn('settings', unseen || down ? 'Settings ⚠' : 'Settings')),
+      h('div', {class: 'col', style: 'margin-bottom:10px'},
+        down && down.fails >= 2 ? h('div', {class: 'card bad'}, h('b', {class: 'warn'}, "⚠ Can't read the inbox: nothing is delivered until it reads again"),
+          h('div', {class: 'foot mono dim'}, short(down.detail, 240) + ' (retrying every 3 s)')) : null,
+        notice && notice.tone === 'bad' ? h('div', {class: 'card bad'}, h('b', {class: 'warn'}, '⚠ ' + notice.title), h('div', {class: 'foot mono dim'}, short(notice.detail, 240)),
+          h('div', {class: 'row'}, btn('Dismiss', () => { notice = null; draw(true); }, 'plain dim'), tab !== 'settings' ? btn('All problems', () => goTab('settings'), 'plain dim') : null)) : null,
+        notice && notice.tone === 'ok' ? h('div', {class: 'row', style: 'justify-content:space-between'}, h('span', {class: 'foot ok'}, '✓ ' + notice.text), btn('Dismiss', () => { notice = null; draw(true); }, 'plain dim')) : null),
+      tab === 'team' ? teamTab() : tab === 'settings' ? settingsTab() : inboxTab(snap, finished)].filter(Boolean));
+  };
+
+  let loadSerial = 0, teamSerial = 0;
+  const load = async () => {
+    const epoch = generation, request = ++loadSerial;
+    try {
+      const result = await callTool('inbox_list', theme && !SIDE ? {theme} : {}, epoch);
+      if (!isCurrent(epoch) || request !== loadSerial) return;
+      if (result.session?.threadId !== CHAT) throw new Error('Inbox returned a different chat');
+      snap = result;
+      if (SIDE) setTheme(snap.theme);
+      window.__agentInbox.session = snap.session;
+      if (down) { down = null; lastJson = ''; }
+      const json = JSON.stringify([snap, notice && notice.tone === 'ok' && Date.now() - notice.at > 6000]);
+      if (json !== lastJson) { lastJson = json; draw(false); }
+      runQueue();
+    } catch (error) {
+      if (!isCurrent(epoch) || request !== loadSerial) return;
+      down = down ? Object.assign(down, {fails: down.fails + 1, detail: error.message}) : {fails: 1, detail: error.message, since: Date.now()};
+      if (!snap) document.getElementById('app').replaceChildren(h('div', {class:'warn'}, 'Cannot load inbox: ' + error.message));
+      if (down.fails === 2) fail('inbox', "Can't read the inbox", error.message);
+      draw(false);
+    }
+  };
+  const loadTeam = async () => {
+    if (Date.now() - teamAt < 30000) return;
+    const epoch = generation, request = ++teamSerial;
+    teamAt = Date.now();
+    try {
+      const result = await callTool('inbox_team', {}, epoch);
+      if (!isCurrent(epoch) || request !== teamSerial) return;
+      team = result.team;
+    } catch (error) { if (!isCurrent(epoch) || request !== teamSerial) return; fail('relay', "Couldn't read the team", error.message); }
+    draw(false);
+  };
+
+  // Bind to the chat named in the inbox_panel result, then poll every 3 s (this also keeps Auto alive).
+  function bind(result) {
+    if (started || closed) return;
+    clearTimeout(bindTimer);
+    const data = result.structuredContent || (result.result && result.result.structuredContent) || {};
+    const app = document.getElementById('app');
+    if (!data.chat) { app.replaceChildren(h('div', {class: 'warn'}, data.error || 'This panel could not tell which chat it is in. Run /inbox again.')); return; }
+    CHAT = data.chat;
+    showHere = !data.side; // the full inbox is beside the chat; here only the bar that delivers
+    window.__agentInbox.chat = CHAT;
+    start();
+  }
+  function start() {
+    if (started) return;
+    started = true;
+    load();
+    loadTeam();
+    timers.push(setInterval(load, 3000), setInterval(() => { if (tab === 'team') loadTeam(); }, 5000));
+  }
+
+  window.addEventListener('pagehide', () => { closed = true; generation++; cancelRequests(); clearTimeout(bindTimer); timers.forEach(clearInterval); });
+
+  if (SIDE && CHAT) {
+    document.body.className = 'page';
+    window.__agentInbox.chat = CHAT;
+    start();
+    return;
+  }
+  if (window.parent === window) {
+    document.getElementById('app').replaceChildren(h('div', {class: 'warn'}, 'Type /inbox in the Cursor chat to open its inbox. Standalone access is unavailable.'));
+    return;
+  }
+  rpc('ui/initialize', {
+    appInfo: {name: 'agent-inbox', version: '0.4.2'},
+    appCapabilities: {availableDisplayModes: ['inline']},
+    protocolVersion: '2026-01-26'
+  }).then(result => {
+    if (closed) return;
+    notify('ui/notifications/initialized');
+    window.__agentInbox.hostContext = result && result.hostContext;
+    setTheme(result?.hostContext?.theme);
+    if (!started) {
+      document.getElementById('app').replaceChildren(h('div', {class: 'dim'}, 'Connected. Waiting for the chat id…'));
+      bindTimer = setTimeout(() => { if (!started && !closed) document.getElementById('app').replaceChildren(h('div', {class:'warn'}, 'Cursor did not provide the inbox binding. Reopen with /inbox.')); }, requestDeadline);
+    }
+  }, error => { if (!closed) document.getElementById('app').replaceChildren(h('div', {class: 'warn'}, 'Handshake failed: ' + error.message)); });
+})();
+</script></body></html>

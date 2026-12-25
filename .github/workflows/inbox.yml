@@ -1,0 +1,124 @@
+name: Inbox template and updater
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shared-inbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check generated host templates
+        run: python3 ui/build.py --check
+      - name: Run updater tests without accessing live hosts
+        run: python3 -m unittest discover -s tests
+      - name: Exercise the shared store and local relay
+        env:
+          AGENT_MSG_DELIVERY_NO_NOTIFY: '1'
+        run: |
+          python3 -m unittest discover -s core/tests
+          python3 -m unittest discover -s server/relay/tests
+      - name: Test pull mailbox adapters
+        env:
+          AGENT_MSG_DELIVERY_NO_NOTIFY: '1'
+        run: |
+          python3 -m unittest discover -s hosts/workbuddy/tests
+          python3 -m unittest discover -s hosts/doubao-work/tests
+          python3 -m unittest discover -s hosts/opencode/tests
+          python3 -m unittest discover -s hosts/copilot/tests
+          python3 -m unittest discover -s hosts/pull_mcp/tests
+          node --test tests/ui.test.mjs hosts/copilot/tests/canvas.test.mjs hosts/copilot/tests/delivery.test.mjs
+      - name: Build and test native OpenCode sidebar
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix hosts/opencode/gui
+          npm run build --prefix hosts/opencode/gui
+          npm test --prefix hosts/opencode/gui
+      - name: Check shared template and DSH client view
+        run: node --test ui/tests/inbox.test.mjs hosts/dsh/tests/client.test.js
+      - name: Check Codex, Cursor and Antigravity panel behavior
+        run: node --test hosts/codex/tests/panel.test.mjs hosts/cursor/tests/panel_cards.test.mjs
+
+  desktop-portability:
+    name: Isolated adapter tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      AGENT_MSG_DELIVERY_NO_NOTIFY: '1'
+      AGENT_MSG_DELIVERY_TEST_PYTHON: python
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify local mailbox CLI and generated STDIO argv
+        run: |
+          python -m unittest discover -s hosts/doubao-work/tests
+          python -m unittest discover -s hosts/workbuddy/tests
+      - name: Verify packaged host locks and temporary Cursor hook and MCP processes
+        run: python -m unittest discover -s hosts/cursor/tests
+      - name: Verify DSH bridge and commands with a temporary store and fake sessions
+        run: node --test hosts/dsh/tests/backend.test.js hosts/dsh/tests/client.test.js hosts/dsh/tests/commands.test.js hosts/dsh/tests/core.test.js hosts/dsh/tests/onboarding.test.js hosts/dsh/tests/local-send.test.js
+      - name: Verify Windows locking and bundled Claude discovery
+        run: |
+          python -m unittest discover -s core/tests -p test_inbox_store.py
+          python -m unittest discover -s core/tests -p test_state_recovery.py
+          python -m unittest discover -s core/tests -p test_connector_health.py
+          python -m unittest discover -s core/tests -p test_connector_stop.py
+          python -m unittest discover -s core/tests -p test_autostart.py
+          python -m unittest discover -s core/tests -p test_health_watch.py
+          python -m unittest discover -s core/tests -p test_store_presence.py
+          python -m unittest discover -s core/tests -p test_message_status.py
+          python -m unittest discover -s core/tests -p test_orphan_archive.py
+          python -m unittest discover -s core/tests -p test_codex_consumer.py
+          python -m unittest discover -s core/tests -p test_legacy_forwarder_boundary.py
+          python -m unittest discover -s core/tests -p test_local_forward.py
+          python -m unittest discover -s core/tests -p test_doctor.py
+          python -m unittest discover -s core/tests -p test_cli_encoding.py
+          python -m unittest discover -s core/tests -p test_local_routing.py
+          python -m unittest discover -s hosts/claude-code/agent-inbox/tests -p test_inbox_bridge.py
+      - name: Verify Copilot Canvas private handoff with fake SDK sessions
+        run: node --test hosts/copilot/tests/canvas.test.mjs hosts/copilot/tests/canvas-delivery.test.mjs hosts/copilot/tests/delivery.test.mjs
+      - name: Build and verify OpenCode GUI with temporary stores and fake host
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix hosts/opencode/gui
+          npm run build --prefix hosts/opencode/gui
+          npm test --prefix hosts/opencode/gui
+
+  cloudflare-local:
+    runs-on: ubuntu-latest
+    env:
+      AGENT_MSG_DELIVERY_NO_NOTIFY: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise Worker and Durable Object locally, without deploying
+        working-directory: server/relay-cloudflare
+        run: |
+          npm ci --no-audit --no-fund
+          node --test tests/onboarding-probes.test.mjs tests/directory-presence.test.mjs
+          python -m unittest discover -s tests

@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title></title>
+  <style>
+    :root{color-scheme:light dark;--ink:var(--color-text-primary,CanvasText);--muted:var(--color-text-secondary,GrayText);--line:var(--color-border-primary,color-mix(in srgb,CanvasText 22%,transparent));--fill:var(--color-background-secondary,color-mix(in srgb,CanvasText 5%,transparent))}
+    *{box-sizing:border-box}body{font:13px/1.5 system-ui,-apple-system,sans-serif;margin:0;padding:14px;color:var(--ink);background:transparent;overflow-wrap:anywhere}
+    .stack{display:flex;flex-direction:column;gap:8px;min-width:0}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}.between{justify-content:space-between}
+    h1{font-size:16px;margin:0}h2{font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:0;font-weight:650}.section{margin:14px 0}.meta,.note{font-size:12px;color:var(--muted)}.address{font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+    button{font:inherit;font-size:12px;color:inherit;border:1px solid var(--line);background:transparent;border-radius:7px;padding:5px 9px;min-height:29px;max-width:100%;cursor:pointer}button:hover{background:var(--fill)}button.primary{background:var(--ink);color:Canvas}input,select{font:inherit;color:inherit;border:1px solid var(--line);background:transparent;border-radius:6px;padding:6px;min-width:0;max-width:100%;flex:1}label{display:flex;flex-direction:column;gap:6px}.tabs{border-bottom:1px solid var(--line);padding-bottom:8px}.field{margin:6px 0}button[disabled]{opacity:.45;cursor:default}button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+    .badge{font-size:11px;padding:2px 6px;border:1px solid var(--line);border-radius:5px}.message-head{min-width:0;flex:1}.message-sender{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.message-meta{overflow-wrap:anywhere}
+    .msg{border:1px solid var(--line);border-radius:10px;padding:11px;margin:7px 0;min-width:0}.msg.new{border-color:var(--ink)}.folded{background:var(--fill);padding:5px 7px}.folded .message-preview{overflow-wrap:anywhere}.body{white-space:pre-wrap;overflow-wrap:anywhere}.actions{margin-top:6px}.empty{padding:22px 10px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
+    .warn{border-left:3px solid var(--ink);padding:8px 10px;background:var(--fill)}[hidden]{display:none!important}.footer{margin-top:16px}#status{margin:8px 0}#notice:empty{display:none}
+    @media(max-width:610px){body{padding:12px}.row{gap:6px}}
+  </style>
+</head><body>
+  <main id="app">
+    <header class="row between"><h1 id="title"></h1><div class="row"><select id="language"></select><button id="refresh" type="button"></button></div></header>
+    <div class="row" hidden><span id="session" class="address"></span><span id="mode" class="badge"></span></div>
+    <p id="status" class="note" role="status"></p>
+    <div id="notice" class="note" role="status" aria-live="polite"></div>
+    <div id="content" aria-busy="true"></div>
+    <p id="footer" class="note footer"></p>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const SURFACE = /* INBOX_SURFACE */ 'mcp';
+      // Set by the Doubao MCP resource adapter; this controls placement only.
+      const PREFER_EXPANDED = /* INBOX_PLACEMENT */ false;
+      const LIST = 'agent_msg_view';
+      const READ = 'agent_msg_message';
+      const ID = /^[0-9a-f]{12,32}$/;
+      const TIMEOUT = 10_000;
+      const LIMIT = 20;
+      // BEGIN GENERATED: inbox-i18n
+      // Source: ui/templates/inbox-i18n.js — regenerate with python3 ui/build.py.
+      // Shared UI string lookup. This file is a build input, not a runtime dependency.
+      const InboxI18n = (() => {
+
+
+        const data = JSON.parse(
+          "{" +
+          "  \"en\": {" +
+          "    \"catalogs\": {" +
+          "      \"common\": {" +
+          "        \"2–32 lowercase letters, digits or dashes.\": \"2–32 lowercase letters, digits or dashes.\"," +
+          "        \"About\": \"About\"," +
+          "        \"Agent Msg Inbox\": \"Agent Msg Inbox\"," +
+          "        \"Cancel\": \"Cancel\"," +
+          "        \"Close\": \"Close\"," +
+          "        \"Confirm change\": \"Confirm change\"," +
+          "        \"Copied.\": \"Copied.\"," +
+          "        \"Copy text\": \"Copy text\"," +
+          "        \"Deliver\": \"Deliver\"," +
+          "        \"Delivered\": \"Delivered\"," +
+          "        \"Delivering…\": \"Delivering…\"," +
+          "        \"Display name\": \"Display name\"," +
+          "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"Each space sees only sessions shared in it. Change the front desk in Team.\"," +
+          "        \"Fold recent\": \"Fold recent\"," +
+          "        \"Front desk\": \"Front desk\"," +
+          "        \"Ignored · not sent\": \"Ignored · not sent\"," +
+          "        \"Inbox\": \"Inbox\"," +
+          "        \"Local only\": \"Local only\"," +
+          "        \"Machine\": \"Machine\"," +
+          "        \"Message delivery and Auto are unavailable in this host.\": \"Message delivery and Auto are unavailable in this host.\"," +
+          "        \"Messages wait for Deliver unless Auto is enabled.\": \"Messages wait for Deliver unless Auto is enabled.\"," +
+          "        \"Name\": \"Name\"," +
+          "        \"No one\": \"No one\"," +
+          "        \"No problems so far.\": \"No problems so far.\"," +
+          "        \"Not on a relay: only local sessions can message each other.\": \"Not on a relay: only local sessions can message each other.\"," +
+          "        \"Nothing shared yet\": \"Nothing shared yet\"," +
+          "        \"Older\": \"Older\"," +
+          "        \"One line shown next to the session. Empty clears it.\": \"One line shown next to the session. Empty clears it.\"," +
+          "        \"Other machine\": \"Other machine\"," +
+          "        \"Other machines\": \"Other machines\"," +
+          "        \"Problems\": \"Problems\"," +
+          "        \"Reading the team…\": \"Reading the team…\"," +
+          "        \"Recent\": \"Recent\"," +
+          "        \"Refresh\": \"Refresh\"," +
+          "        \"Replies only\": \"Replies only\"," +
+          "        \"Result unknown · not sent again\": \"Result unknown · not sent again\"," +
+          "        \"Save\": \"Save\"," +
+          "        \"Saved.\": \"Saved.\"," +
+          "        \"Settings\": \"Settings\"," +
+          "        \"Shared\": \"Shared\"," +
+          "        \"Shared here\": \"Shared here\"," +
+          "        \"Show all\": \"Show all\"," +
+          "        \"Show less\": \"Show less\"," +
+          "        \"Show message\": \"Show message\"," +
+          "        \"Space\": \"Space\"," +
+          "        \"Team\": \"Team\"," +
+          "        \"Team view truncated\": \"Team view truncated\"," +
+          "        \"This machine\": \"This machine\"," +
+          "        \"This session\": \"This session\"," +
+          "        \"Unknown sender\": \"Unknown sender\"," +
+          "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\"," +
+          "        \"Use machine default\": \"Use machine default\"," +
+          "        \"Use this session\": \"Use this session\"," +
+          "        \"Waiting\": \"Waiting\"," +
+          "        \"What it works on\": \"What it works on\"," +
+          "        \"Who can reach it\": \"Who can reach it\"," +
+          "        \"admin\": \"admin\"," +
+          "        \"delivery.auto\": \"Auto\"," +
+          "        \"delivery.manual\": \"Manual\"," +
+          "        \"delivery.mode\": \"Delivery mode\"," +
+          "        \"delivery.unavailable\": \"Delivery unavailable\"," +
+          "        \"master\": \"master\"," +
+          "        \"member\": \"member\"," +
+          "        \"no one\": \"no one\"," +
+          "        \"none\": \"none\"" +
+          "      }," +
+          "      \"pull\": {" +
+          "        \"authError\": \"Canvas authorization failed. Close this Canvas and open a new one.\"," +
+          "        \"autoBindingChanged\": \"Auto stopped: host tool-call binding changed.\"," +
+          "        \"autoEnableError\": \"Could not enable Auto for this conversation.\"," +
+          "        \"autoRestartNotice\": \"After restarting Doubao, enable automatic delivery again. The host does not provide a verified conversation identity for restoring it.\"," +
+          "        \"autoStopUnconfirmed\": \"Auto stop was not confirmed. Close this Canvas to stop its native worker.\"," +
+          "        \"autoStopped\": \"Auto stopped. Check the conversation and lease.\"," +
+          "        \"automaticExpandError\": \"Host did not accept automatic expansion; check its native control.\"," +
+          "        \"canvasBound\": \"Native Canvas SDK session bound\"," +
+          "        \"canvasNotBound\": \"Native Canvas SDK session not bound\"," +
+          "        \"changeFrontDesk\": \"Change front desk: {space} → {label}\"," +
+          "        \"clipped\": \"Message text was truncated at the display limit.\"," +
+          "        \"copyProtocolFields\": \"Copy protocol fields\"," +
+          "        \"copyUnavailable\": \"Copy unavailable here. Select the visible body text and copy it manually.\"," +
+          "        \"deliveryAccepted\": \"Host accepted the message for this conversation.\"," +
+          "        \"deliveryUnconfirmed\": \"Delivery was not confirmed. Refresh to check; no retry.\"," +
+          "        \"empty\": \"No messages waiting.\"," +
+          "        \"expandInHost\": \"Expand in host\"," +
+          "        \"expandedInHost\": \"Expanded in host; verify the right-side placement.\"," +
+          "        \"footerAuto\": \"Auto is enabled for this app’s associated conversation; unknown outcomes are not retried.\"," +
+          "        \"footerManual\": \"Only Deliver sends to this app’s associated conversation; Auto is off.\"," +
+          "        \"footerPaused\": \"Auto is paused or awaiting confirmation; verify its associated conversation.\"," +
+          "        \"footerUnavailable\": \"Viewing does not deliver or acknowledge messages. Message submission and Auto remain unavailable.\"," +
+          "        \"frontDeskOrigin\": \"Sent to this machine’s front desk · {address}\"," +
+          "        \"helpAvailable\": \"Deliver sends to this app’s associated conversation; Auto is opt-in.\"," +
+          "        \"helpUnavailable\": \"Messages stay pending; Deliver and Auto are unavailable.\"," +
+          "        \"hostExpandError\": \"Host could not expand this view.\"," +
+          "        \"hostProtocolFields\": \"Host protocol fields (no values)\"," +
+          "        \"hostRetainedMode\": \"Host retained its original display mode.\"," +
+          "        \"languageLabel\": \"Inbox language\"," +
+          "        \"listError\": \"Could not load the inbox. Check the connection and select Refresh.\"," +
+          "        \"loading\": \"Loading inbox…\"," +
+          "        \"messageCapabilityDeclared\": \"Host ui\u002fmessage.text declared\"," +
+          "        \"messageCapabilityNotDeclared\": \"Host ui\u002fmessage.text not declared\"," +
+          "        \"messageError\": \"Could not load this message. Select it again or refresh the inbox.\"," +
+          "        \"missingHost\": \"Open this inbox inside an MCP Apps host.\"," +
+          "        \"missingToken\": \"Open this inbox from a fresh Agent Msg Delivery browser link.\"," +
+          "        \"modeAuto\": \"Auto delivery\"," +
+          "        \"modeChanging\": \"Changing delivery mode…\"," +
+          "        \"modeManual\": \"Manual delivery\"," +
+          "        \"modePaused\": \"Auto paused\"," +
+          "        \"nativeAutoStateUnavailable\": \"Native Auto state temporarily unavailable\"," +
+          "        \"nativeUpgradeRequired\": \"Native Auto runtime upgrade required\"," +
+          "        \"noBody\": \"No text in this message.\"," +
+          "        \"noPreview\": \"No preview\"," +
+          "        \"originError\": \"The host frame origin was rejected. Reopen the updated Canvas.\"," +
+          "        \"protocolDiagnosticNote\": \"Only field names and types are shown. toolInfo.id is an RPC request ID, not a verified conversation ID.\"," +
+          "        \"reading\": \"Loading message…\"," +
+          "        \"relayUnavailable\": \"Unable to read this Space. Its relay may be offline or unavailable.\"," +
+          "        \"remaining\": \"{count} more pending. This view shows the oldest {limit}.\"," +
+          "        \"remotePublicationPending\": \"Saved locally. Remote publication pending.\"," +
+          "        \"roleOwner\": \"Owner\"," +
+          "        \"saveError\": \"Could not save this setting.\"," +
+          "        \"saveUnconfirmed\": \"Save was not confirmed; the local change may have applied. Refresh to check.\"," +
+          "        \"settingsLoadError\": \"Could not load Settings. Check the connection and select Refresh.\"," +
+          "        \"teamLoadError\": \"Could not load Team. Check the connection and select Refresh.\"," +
+          "        \"title\": \"Agent Msg Inbox\"," +
+          "        \"transportError\": \"The Canvas could not reach its local service. Close it and open a new one.\"," +
+          "        \"viewDiagnostics\": \"View {id} · mode {mode} · modes {modes} · ping {pings}\"" +
+          "      }" +
+          "    }," +
+          "    \"label\": \"English\"" +
+          "  }," +
+          "  \"zh-CN\": {" +
+          "    \"catalogs\": {" +
+          "      \"common\": {" +
+          "        \"2–32 lowercase letters, digits or dashes.\": \"2 至 32 个小写字母、数字或连字符。\"," +
+          "        \"About\": \"关于\"," +
+          "        \"Agent Msg Inbox\": \"鸿雁\"," +
+          "        \"Cancel\": \"取消\"," +
+          "        \"Close\": \"关闭\"," +
+          "        \"Confirm change\": \"确认更换\"," +
+          "        \"Copied.\": \"已复制。\"," +
+          "        \"Copy text\": \"复制正文\"," +
+          "        \"Deliver\": \"投递\"," +
+          "        \"Delivered\": \"已投递\"," +
+          "        \"Delivering…\": \"正在投递…\"," +
+          "        \"Display name\": \"显示名称\"," +
+          "        \"Each space sees only sessions shared in it. Change the front desk in Team.\": \"每个空间只能看到在其中共享的会话。可在团队页更改前台。\"," +
+          "        \"Fold recent\": \"收起最近记录\"," +
+          "        \"Front desk\": \"前台\"," +
+          "        \"Ignored · not sent\": \"已忽略，未投递\"," +
+          "        \"Inbox\": \"收件箱\"," +
+          "        \"Local only\": \"仅本机\"," +
+          "        \"Machine\": \"设备\"," +
+          "        \"Message delivery and Auto are unavailable in this host.\": \"此宿主不支持手动或自动投递。\"," +
+          "        \"Messages wait for Deliver unless Auto is enabled.\": \"未开启自动投递时，消息会等待手动投递。\"," +
+          "        \"Name\": \"名称\"," +
+          "        \"No one\": \"无人\"," +
+          "        \"No problems so far.\": \"暂无问题记录。\"," +
+          "        \"Not on a relay: only local sessions can message each other.\": \"尚未连接中继，仅本机会话可通信。\"," +
+          "        \"Nothing shared yet\": \"暂无共享会话\"," +
+          "        \"Older\": \"更早记录\"," +
+          "        \"One line shown next to the session. Empty clears it.\": \"显示在会话旁的一行简介。留空可清除。\"," +
+          "        \"Other machine\": \"其他设备\"," +
+          "        \"Other machines\": \"其他设备\"," +
+          "        \"Problems\": \"问题记录\"," +
+          "        \"Reading the team…\": \"正在读取团队…\"," +
+          "        \"Recent\": \"最近记录\"," +
+          "        \"Refresh\": \"刷新\"," +
+          "        \"Replies only\": \"仅回复\"," +
+          "        \"Result unknown · not sent again\": \"结果未知，不会重发\"," +
+          "        \"Save\": \"保存\"," +
+          "        \"Saved.\": \"已保存。\"," +
+          "        \"Settings\": \"设置\"," +
+          "        \"Shared\": \"已共享\"," +
+          "        \"Shared here\": \"在此空间共享\"," +
+          "        \"Show all\": \"展开全文\"," +
+          "        \"Show less\": \"收起\"," +
+          "        \"Show message\": \"展开消息\"," +
+          "        \"Space\": \"空间\"," +
+          "        \"Team\": \"团队\"," +
+          "        \"Team view truncated\": \"团队信息已截断\"," +
+          "        \"This machine\": \"本机\"," +
+          "        \"This session\": \"当前会话\"," +
+          "        \"Unknown sender\": \"未知发件人\"," +
+          "        \"Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.\": \"最多 64 个 UTF-8 字节；留空仅显示设备名。\"," +
+          "        \"Use machine default\": \"使用本机默认前台\"," +
+          "        \"Use this session\": \"使用当前会话\"," +
+          "        \"Waiting\": \"待处理\"," +
+          "        \"What it works on\": \"正在做什么\"," +
+          "        \"Who can reach it\": \"谁可以联系此会话\"," +
+          "        \"admin\": \"管理员\"," +
+          "        \"delivery.auto\": \"自动\"," +
+          "        \"delivery.manual\": \"手动\"," +
+          "        \"delivery.mode\": \"投递模式\"," +
+          "        \"delivery.unavailable\": \"暂不支持投递\"," +
+          "        \"master\": \"所有者\"," +
+          "        \"member\": \"成员\"," +
+          "        \"no one\": \"无人\"," +
+          "        \"none\": \"无\"" +
+          "      }," +
+          "      \"pull\": {" +
+          "        \"authError\": \"画布认证失败，请关闭后重新打开。\"," +
+          "        \"autoBindingChanged\": \"自动投递已停止：宿主工具调用的绑定已变更。\"," +
+          "        \"autoEnableError\": \"无法为本对话启用自动投递。\"," +
+          "        \"autoRestartNotice\": \"重启豆包后，请重新开启自动投递。宿主没有提供可用于恢复授权的已验证会话标识。\"," +
+          "        \"autoStopUnconfirmed\": \"停止自动投递未获确认，请关闭此画布以停止执行端。\"," +
+          "        \"autoStopped\": \"自动投递已停止，请检查对话与投递授权。\"," +
+          "        \"automaticExpandError\": \"宿主未接受自动展开，请检查其原生展开入口。\"," +
+          "        \"canvasBound\": \"原生画布已绑定 SDK 会话\"," +
+          "        \"canvasNotBound\": \"原生画布未绑定 SDK 会话\"," +
+          "        \"changeFrontDesk\": \"更换前台：{space} → {label}\"," +
+          "        \"clipped\": \"正文超过显示限制，已截断。\"," +
+          "        \"copyProtocolFields\": \"复制协议字段\"," +
+          "        \"copyUnavailable\": \"这里无法使用剪贴板，请选中文字手动复制。\"," +
+          "        \"deliveryAccepted\": \"宿主已接受此对话的消息。\"," +
+          "        \"deliveryUnconfirmed\": \"投递未获确认；请刷新核对，不会重试。\"," +
+          "        \"empty\": \"没有待处理消息。\"," +
+          "        \"expandInHost\": \"在宿主中展开\"," +
+          "        \"expandedInHost\": \"已在宿主中展开，请确认是否位于右侧。\"," +
+          "        \"footerAuto\": \"本面板所属对话已启用自动投递；结果未知的消息不会重发。\"," +
+          "        \"footerManual\": \"只有点击投递才发送到本面板所属对话；自动投递已关闭。\"," +
+          "        \"footerPaused\": \"自动投递已暂停或等待确认；请核对本面板所属对话。\"," +
+          "        \"footerUnavailable\": \"查看不会投递或标记消息。此宿主不支持投递或自动模式。\"," +
+          "        \"frontDeskOrigin\": \"发给本机前台 · {address}\"," +
+          "        \"helpAvailable\": \"投递会发送到本面板所属对话；自动投递须手动开启。\"," +
+          "        \"helpUnavailable\": \"消息保持待处理；此宿主不支持投递或自动模式。\"," +
+          "        \"hostExpandError\": \"宿主未能展开此视图。\"," +
+          "        \"hostProtocolFields\": \"宿主协议字段（无值）\"," +
+          "        \"hostRetainedMode\": \"宿主仍保留原显示模式。\"," +
+          "        \"languageLabel\": \"收件箱语言\"," +
+          "        \"listError\": \"无法加载收件箱。请检查连接后刷新。\"," +
+          "        \"loading\": \"正在读取收件箱…\"," +
+          "        \"messageCapabilityDeclared\": \"宿主已声明 ui\u002fmessage.text 能力\"," +
+          "        \"messageCapabilityNotDeclared\": \"宿主未声明 ui\u002fmessage.text 能力\"," +
+          "        \"messageError\": \"无法加载这条消息。请重新展开或刷新。\"," +
+          "        \"missingHost\": \"请在支持 MCP 应用的宿主中打开收件箱。\"," +
+          "        \"missingToken\": \"请通过新的鸿雁浏览器链接打开收件箱。\"," +
+          "        \"modeAuto\": \"自动投递\"," +
+          "        \"modeChanging\": \"正在切换投递模式…\"," +
+          "        \"modeManual\": \"手动投递\"," +
+          "        \"modePaused\": \"自动投递已暂停\"," +
+          "        \"nativeAutoStateUnavailable\": \"原生自动投递状态暂不可用\"," +
+          "        \"nativeUpgradeRequired\": \"自动投递需要更新原生执行端\"," +
+          "        \"noBody\": \"这条消息没有正文。\"," +
+          "        \"noPreview\": \"无预览\"," +
+          "        \"originError\": \"宿主框架来源被拒绝，请重新打开更新后的画布。\"," +
+          "        \"protocolDiagnosticNote\": \"仅显示字段名和类型。toolInfo.id 是 RPC 请求编号，不代表已验证的对话编号。\"," +
+          "        \"reading\": \"正在加载正文…\"," +
+          "        \"relayUnavailable\": \"无法读取此空间；其中继可能已离线或不可用。\"," +
+          "        \"remaining\": \"还有 {count} 条待处理，本页显示最早的 {limit} 条。\"," +
+          "        \"remotePublicationPending\": \"已保存到本机，等待同步到远端。\"," +
+          "        \"roleOwner\": \"所有者\"," +
+          "        \"saveError\": \"无法保存这项设置。\"," +
+          "        \"saveUnconfirmed\": \"保存未获确认，设置可能已在本机生效。请刷新核对。\"," +
+          "        \"settingsLoadError\": \"无法加载设置。请检查连接后刷新。\"," +
+          "        \"teamLoadError\": \"无法加载团队。请检查连接后刷新。\"," +
+          "        \"title\": \"鸿雁\"," +
+          "        \"transportError\": \"画布无法连接本机服务，请关闭后重新打开。\"," +
+          "        \"viewDiagnostics\": \"视图 {id} · 模式 {mode} · 可用模式 {modes} · 心跳 {pings}\"" +
+          "      }" +
+          "    }," +
+          "    \"label\": \"简体中文\"" +
+          "  }" +
+          "}"
+        )
+        const owns = (object, key) =>
+          Object.prototype.hasOwnProperty.call(object, key)
+        const locales = () => Object.keys(data).map(id => ({ id, label: data[id].label }))
+        const ids = Object.keys(data)
+        const canonical = (tag) => {
+          // baseName removes Unicode extensions without stripping script or region.
+          try { return new Intl.Locale(tag).baseName.toLowerCase() }
+          catch (_) { return '' }
+        }
+        const fullTag = (tag) => {
+          try { return new Intl.Locale(tag).toString().toLowerCase() }
+          catch (_) { return '' }
+        }
+        const tags = new Map(ids.map(id => [fullTag(id), id]))
+        const resolve = (requested) => {
+          if (typeof requested !== 'string') return 'en'
+          const raw = requested.trim().replace(/_/g, '-').toLowerCase()
+          const literal = ids.find(id => id.toLowerCase() === raw)
+          if (literal) return literal
+          const exact = tags.get(fullTag(raw))
+          if (exact !== undefined) return exact
+          const tag = canonical(raw)
+          if (!tag) return 'en'
+          const parts = tag.split('-')
+          for (let count = parts.length; count > 0; count--) {
+            const match = tags.get(parts.slice(0, count).join('-'))
+            if (match !== undefined) return match
+          }
+          // When the sole supported translation of a language is regional (e.g.
+          // zh-CN), allow the language-only preference to find it too. Never choose
+          // arbitrarily between multiple supported regional translations.
+          const family = ids.filter(id => canonical(id).split('-')[0] === parts[0])
+          return family.length === 1 ? family[0] : 'en'
+        }
+        const read = (locale, namespace) => {
+          if (!owns(data, locale)) return undefined
+          const catalogs = data[locale].catalogs
+          return owns(catalogs, namespace) ? catalogs[namespace] : undefined
+        }
+        const t = (locale, key,
+          params = undefined, namespace = 'common') => {
+          const id = resolve(locale)
+          const candidates = [read(id, namespace), read(id, 'common'), read('en', namespace), read('en', 'common')]
+          const dictionary = candidates.find(entries => entries !== undefined && owns(entries, key))
+          const value = dictionary === undefined ? key : dictionary[key]
+          if (params == null) return value
+          return value.replace(/(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}(?!\})/g, (match, name) => owns(params, name) ? String(params[name]) : match)
+        }
+        const catalog = (namespace = 'common') => Object.fromEntries(ids.map(id => [id, {
+          ...read('en', 'common'), ...read('en', namespace), ...read(id, 'common'), ...read(id, namespace),
+        }]))
+        return { locales, resolve, t, catalog }
+      })()
+      // END GENERATED: inbox-i18n
+      const $ = id => document.getElementById(id);
+      const encoder = new TextEncoder();
+      let locale = InboxI18n.resolve(navigator.language);
+      const t = (key, params) => InboxI18n.t(locale,key,params,'pull');
+      let snapshot = null, listState = 'loading', listIssue = 'listError', listGeneration = 0, disposed = false;
+      let nativeDelivery = false, autoAvailable = false, delivering = false;
+      let hostSend = null, hostExpand = null, hostBinding = 0, deliveryInfo = '';
+      let hostDisplayMode='unknown',hostDisplayModes=[],hostPingCount=0,initialPlacementAttempted=false;
+      let hostProtocolDiagnostic=null;
+      const viewInstance=Math.random().toString(36).slice(2,10);
+      const displayContext=ctx=>{if(!ctx||typeof ctx!=='object')return false;const before=hostDisplayMode+'|'+hostDisplayModes.join('/');if(['inline','fullscreen','pip'].includes(ctx.displayMode))hostDisplayMode=ctx.displayMode;if(Array.isArray(ctx.availableDisplayModes))hostDisplayModes=[...new Set(ctx.availableDisplayModes.filter(mode=>['inline','fullscreen','pip'].includes(mode)))];return before!==hostDisplayMode+'|'+hostDisplayModes.join('/');};
+      let autoLease = null, autoEnabled = false, autoPaused = false, autoBusy = false, autoTimer = null, autoGeneration = 0, autoTickBusy = false, nativeWorkerOwned = false, nativeSyncBusy = false;
+      let showOlder = false, transportCleanup = () => {};
+      let tab='inbox', team=null, settings=null, pickedSpace=null, settingsBusy=false, teamLoading=false, settingsLoading=false, teamError='', settingsError='', deskConfirm=null;
+      let profileGeneration=0, teamGeneration=0, notice=null;
+      const problems=[], drafts=new Map();
+      const expanded = new Set(), details = new Map(), detailVersions = new Map();
+      // BEGIN GENERATED: inbox-model
+      // Source: ui/templates/inbox-model.js — regenerate with python3 ui/build.py.
+      // Pure view policy shared by Web and Claude. Type annotations marked `@ts` are
+      // emitted only into the TypeScript target by build.py.
+      const InboxView = (() => {
+
+
+
+        const defaultRecent = 3
+        const maxRecent = 30
+        const isFinished = (message) =>
+          message.status === 'submitted' || message.status === 'unknown' || message.status === 'dismissed'
+        const clean = (value) => typeof value === 'string' ? value.trim() : ''
+        const source = (message) => {
+          const origin = message.origin
+          const device = origin?.device
+          return device && device.trim() && device !== 'relay' ? origin : null
+        }
+        const compact = (value, limit) => {
+          const points = Array.from(value)
+          return points.length > limit ? points.slice(0, limit - 1).join('') + '…' : value
+        }
+        const senderLabel = (message, fallback = 'Unknown sender') => {
+          const { origin } = message
+          const preferred = [message.displaySender, origin?.displayName, origin?.sender].map(clean).find(Boolean)
+          if (preferred) return preferred
+          const raw = clean(message.sender), device = clean(source(message)?.device), space = clean(origin?.space)
+          // Keep local names intact, including addresses like alice@example.test. Only
+          // shorten a legacy qualified address when its structured origin matches.
+          if (device) {
+            for (const suffix of space ? [`@${device}.${space}`, `@${device}`] : [`@${device}`]) {
+              const index = raw.lastIndexOf(suffix)
+              if (index <= 0) continue
+              const tail = raw.slice(index + suffix.length)
+              if (!tail || (tail.startsWith(' (') && tail.endsWith(')'))) return compact(raw.slice(0, index), 36)
+            }
+          }
+          return raw ? compact(raw, 36) : fallback
+        }
+        const sourceLabel = (origin, translate = key => key) => {
+          const space = clean(origin?.space)
+          return origin ? translate('Other machine') + (space ? ' · ' + compact(space, 16) : '') : ''
+        }
+        const groups = (snapshot) => {
+          const all = [...(snapshot?.messages || []), ...(snapshot?.unaddressed || [])]
+          const ascending = (a, b) => (a.seq ?? 0) - (b.seq ?? 0)
+          return {
+            waiting: all.filter(message => !isFinished(message)).sort(ascending),
+            recent: all.filter(isFinished).sort((a, b) => ascending(b, a)),
+          }
+        }
+        const visibleRecent = (recent, showOlder = false) =>
+          recent.slice(0, showOlder ? maxRecent : defaultRecent)
+        const normalizeDisplayName = (value) => value.trim().replace(/\s+/gu, ' ')
+        const displayNameBytes = 64
+        const validDisplayNameLength = (value) =>
+          new TextEncoder().encode(normalizeDisplayName(value)).length <= displayNameBytes
+
+        return { defaultRecent, maxRecent, isFinished, source, sourceLabel, senderLabel, groups, visibleRecent,
+          displayNameBytes, normalizeDisplayName, validDisplayNameLength }
+      })()
+      // END GENERATED: inbox-model
+      // BEGIN GENERATED: inbox-template
+      // Source: ui/templates/inbox-template.js — regenerate with python3 ui/build.py.
+      // Shared Web composition, independent of DOM, React, host state or transport.
+      // Each adapter supplies its own primitives and event-handling card/actions.
+      const InboxTemplate = (() => {
+        const renderCardHeader = (message, { stack, sender, metadata, formatTime, translate = key => key }) => {
+          const name = InboxView.senderLabel(message, translate('Unknown sender'))
+          const source = InboxView.source(message)
+          const parts = [formatTime(message.receivedAt)]
+          if (source) parts.push(`${translate('Machine')}: ${source.device}`)
+          if (message.origin?.space?.trim()) parts.push(`${translate('Space')}: ${message.origin.space}`)
+          return stack(sender(name), metadata(parts.filter(Boolean).join(' · '), source))
+        }
+
+        // Always show Waiting, then the optional host slot, then nonempty Recent.
+        // Keep original message objects for delivery; the template only chooses what to render.
+        const renderInboxSections = (snapshot, { showOlder, section, waitingCard, recentCard,
+          empty, recentControls, betweenSections = null, waitingLimit, translate = key => key,
+          showZeroWaiting = true }) => {
+          const { waiting, recent } = InboxView.groups(snapshot)
+          const visibleWaiting = waitingLimit === undefined ? waiting : waiting.slice(0, waitingLimit)
+          const visibleRecent = InboxView.visibleRecent(recent, showOlder)
+          const olderCount = Math.max(0, Math.min(recent.length, InboxView.maxRecent) - InboxView.defaultRecent)
+          const nodes = [section(translate('Waiting') + (waiting.length || showZeroWaiting ? ' · ' + waiting.length : ''),
+            waiting.length ? visibleWaiting.map(waitingCard) : empty())]
+          if (betweenSections != null) nodes.push(betweenSections)
+          if (recent.length) nodes.push(section(translate('Recent') + ' · ' + recent.length,
+            visibleRecent.map(recentCard), recentControls?.(olderCount, recent)))
+          return nodes
+        }
+        return { renderCardHeader, renderInboxSections }
+      })()
+      // END GENERATED: inbox-template
+      // BEGIN GENERATED: inbox-product
+      // Source: ui/templates/inbox-product.js — regenerate with python3 ui/build.py.
+      // Full product composition shared by the original and pull-host adapters.
+      // Primitives own DOM/Solid/React rendering; adapters own transport and admission.
+      const InboxProduct = (() => {
+        const tabs = ['inbox', 'team', 'settings']
+        const text = (value) => typeof value === 'string' ? value : ''
+        const selectedSpace = (team, session, picked) => {
+          const views = team?.spaces || []
+          const rank = { front: 3, shared: 2, reply: 1, local: 0 }
+          return views.find((view) => view.space === picked) || [...views].sort((a, b) =>
+            (rank[session?.reach?.[b.space]] || 0) - (rank[session?.reach?.[a.space]] || 0))[0]
+        }
+        const reachLabel = (reach) => ({ front: 'Front desk', shared: 'Shared', reply: 'Replies only', local: 'Local only' })[reach] || 'Local only'
+        const shell = (state, p, a) => {
+          const t = p.t
+          return p.stack(
+            state.headerAlreadyShown ? null : p.row(p.title(t('Agent Msg Inbox')), a.headerActions?.()),
+            p.row(p.address(text(state.session?.name) + (state.space ? '@' + state.space.device + ' · ' + state.space.space : '')), p.badge(t(reachLabel(state.space ? state.session?.reach?.[state.space.space] : state.session?.visibility)))),
+            p.nav(tabs.map(tab => p.button(t({ inbox: 'Inbox', team: 'Team', settings: 'Settings' }[tab] || tab) + (tab === 'inbox' && state.waiting ? ' · ' + state.waiting : ''), () => a.tab(tab), { primary: state.tab === tab, pressed: state.tab === tab }))),
+            state.notice ? p.feedback(state.notice) : null,
+            state.tab === 'inbox' ? a.inbox() : state.tab === 'team' ? a.team() : a.settings(),
+          )
+        }
+        const team = (state, p, a) => {
+          const t = p.t, view = state.team, space = state.space
+          const controls = p.row(p.button(t('Refresh'), a.refresh, { disabled: state.loading }), state.loading ? p.muted(t('Reading the team…')) : null)
+          if (!view) return p.stack(controls, state.error ? p.warning(state.error) : p.muted(t('Reading the team…')))
+          const omitted = view.omitted || {}
+          const omittedCount = ['sessions', 'machines', 'local'].reduce((total, key) => total + (Number.isSafeInteger(omitted[key]) ? omitted[key] : 0), 0)
+          const truncation = view.truncated ? p.muted(t('Team view truncated') + (omittedCount ? ' · ' + omittedCount : '')) : null
+          if (!space) return p.stack(controls, truncation, state.error ? p.warning(state.error) : null,
+            p.muted(t('Not on a relay: only local sessions can message each other.')),
+            p.section(t('This machine'), (view.local || []).map((s) => p.row(p.address(s.name), p.muted(s.host + (s.pending ? ' · ' + s.pending : ''))))))
+          const desk = view.desks?.[space.space] || view.desk
+          const holder = desk ? desk.name : view.frontDesk
+          const canDesk = state.capabilities?.frontDesk === true
+          const shared = (view.local || []).filter((s) => (s.reach?.[space.space] ?? s.visibility) === 'shared').map((s) => s.name).join(' · ') || t('none')
+          return p.stack(controls, truncation,
+            state.error ? p.warning(state.error) : null,
+            view.spaces.length > 1 ? p.select(t('Space'), space.space, view.spaces.map((s) => ({ value: s.space, label: s.space })), a.space) : null,
+            p.section(t('This machine') + ' · ' + space.device, [
+              p.row(p.address('@' + space.device + ' → ' + (holder || t('no one'))), p.badge(space.me?.role || 'member')),
+              canDesk ? p.row(p.button(t('Use this session'), () => a.desk(state.session.id, space.space), { disabled: state.busy }),
+                p.button(t('No one'), () => a.desk('none', space.space), { disabled: state.busy }), p.button(t('Use machine default'), () => a.desk('default', space.space), { disabled: state.busy })) : null,
+              p.muted(t('Shared here') + ': ' + shared),
+            ]),
+            p.section(t('Other machines'), (space.machines || []).filter((m) => !m.me).map((m) => p.card([
+              p.row(p.strong(m.displayName || m.name), p.badge(m.role || 'member')),
+              p.address(m.name),
+              ...(m.sessions?.length ? m.sessions.map((s) => p.row(p.address(s.name + '@' + m.name), p.muted((s.front ? t('Front desk') + ' · ' : '') + (s.summary || '')))) : [p.muted(t('Nothing shared yet'))]),
+            ]))), space.relayError ? p.warning(space.relayError) : null,
+            a.management?.(space) || null,
+          )
+        }
+        const settings = (state, p, a) => {
+          const t = p.t, s = state.session || {}, c = state.capabilities || {}, spaces = state.team?.spaces || []
+          const field = (key, label, value, help, allowed, save) =>
+            allowed ? p.field(key, t(label), value, t(help), save, state.busy) : p.stack(p.strong(t(label)), p.address(value || '—'))
+          return p.stack(
+            p.section(t('This session'), [p.card([
+              field('name', 'Name', text(s.name), '2–32 lowercase letters, digits or dashes.', c.rename === true, a.rename),
+              field('summary', 'What it works on', text(s.summary), 'One line shown next to the session. Empty clears it.', c.summary === true, a.summary),
+              p.section(t('Who can reach it'), spaces.map((space) => {
+                const reach = s.reach?.[space.space] || 'local', on = reach === 'shared' || reach === 'front'
+                return p.row(p.strong(space.space), c.share ? p.button(t('Local only'), () => a.share(false, space.space), { primary: !on, disabled: state.busy }) : null,
+                  c.share ? p.button(t('Shared'), () => a.share(true, space.space), { primary: on, disabled: state.busy }) : null, p.muted(t(reachLabel(reach))))
+              })), p.muted(t('Each space sees only sessions shared in it. Change the front desk in Team.')),
+            ])]),
+            spaces.length ? p.section(t('This machine'), spaces.map((space) => field('display@' + space.space, 'Display name', text(space.me?.displayName),
+              'Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.', c.setName === true, (name) => a.setName(name, space.space)))) : null,
+            p.section(t('Problems'), state.problems?.length ? state.problems.map((problem) => p.card([p.strong(problem.title), p.muted(problem.detail)])) : [p.muted(t('No problems so far.'))]),
+            p.section(t('About'), [p.muted(a.about), p.muted(c.delivery ? t('Messages wait for Deliver unless Auto is enabled.') : t('Message delivery and Auto are unavailable in this host.')), a.aboutExtra?.()]),
+          )
+        }
+        return { tabs, selectedSpace, reachLabel, shell, team, settings }
+      })()
+      // END GENERATED: inbox-product
+      function clip(value, bytes) {
+        if (typeof value !== 'string') return { text: '', clipped: false };
+        // Limit the input allocation too, even when a host returns an unexpectedly long value.
+        const head = value.slice(0, bytes + 1);
+        const raw = encoder.encode(head);
+        const truncated = head.length < value.length || raw.length > bytes;
+        return { text: new TextDecoder().decode(raw.subarray(0, bytes), {stream: true}), clipped: truncated };
+      }
+
+      function readResult(result) {
+        if (!result || result.isError) throw new Error('Tool failure');
+        if (result.structuredContent && typeof result.structuredContent === 'object' && !Array.isArray(result.structuredContent)) return result.structuredContent;
+        if (!Array.isArray(result.content)) throw new Error('Invalid tool payload');
+        const entry = result.content.find(block => block?.type === 'text' && typeof block.text === 'string');
+        if (!entry || entry.text.length > 128 * 1024) throw new Error('Invalid tool payload');
+        const payload = JSON.parse(entry.text);
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid tool payload');
+        return payload;
+      }
+
+      function mcpTransport() {
+        const parent = window.parent;
+        const pending = new Map();
+        let seq = 0;
+        let origin = '*', boundOrigin;
+        let connection, toolCallId;
+        const validCallId = value => typeof value==='string'||typeof value==='number';
+        if (parent === window) throw new Error('missingHost');
+        transportCleanup = () => {
+          for (const waiter of pending.values()) {
+            clearTimeout(waiter.timer);
+            waiter.reject(new Error('Inbox closed'));
+          }
+          pending.clear();
+        };
+        window.addEventListener('message', event => {
+          if (event.source !== parent || (boundOrigin !== undefined && event.origin !== boundOrigin)) return;
+          const message = event.data;
+          if (!message || message.jsonrpc !== '2.0') return;
+          if(message.method==='ping' && (typeof message.id==='string'||typeof message.id==='number')) {hostPingCount++;parent.postMessage({jsonrpc:'2.0',id:message.id,result:{}},origin);return;}
+          if(message.method==='ui/notifications/host-context-changed') {
+            const update=message.params?.hostContext||message.params||{};
+            if(displayContext(update)&&!disposed)render();
+            requestInitialPlacement();
+            const nextId=update.toolInfo?.id;
+            if(validCallId(nextId)) {
+              if(nextId!==toolCallId) {const wasAuto=autoEnabled;hostBinding++;void stopAuto();if(wasAuto)announce('autoBindingChanged');}
+              toolCallId=nextId;
+            }
+            return;
+          }
+          if(message.method==='ui/notifications/tool-cancelled') {hostBinding++;void stopAuto();return;}
+          if(message.method==='ui/resource-teardown') {hostBinding++;void stopAuto();disposed=true;transportCleanup();if('id' in message)parent.postMessage({jsonrpc:'2.0',id:message.id,result:{}},origin);return;}
+          if('method' in message)return;
+          const callback = pending.get(message.id);
+          if (!callback) return;
+          pending.delete(message.id);
+          clearTimeout(callback.timer);
+          if ('error' in message || !('result' in message)) callback.reject(new Error('MCP request failed'));
+          else callback.resolve({ result: message.result, origin: event.origin });
+        });
+
+        function request(method, params) {
+          return new Promise((resolve, reject) => {
+            const id = ++seq;
+            const timer = setTimeout(() => {
+              pending.delete(id);
+              reject(new Error('MCP request timed out'));
+            }, method==='ui/message'||['agent_msg_team','agent_msg_action'].includes(params?.name)?25000:TIMEOUT);
+            pending.set(id, { resolve, reject, timer });
+            try { parent.postMessage({ jsonrpc: '2.0', id, method, params }, origin); }
+            catch (error) {
+              clearTimeout(timer);
+              pending.delete(id);
+              reject(error);
+            }
+          });
+        }
+
+        function initialize() {
+          if (!connection) {
+            connection = request('ui/initialize', {
+              protocolVersion: '2026-01-26', appInfo: { name: 'Agent Msg Inbox', version: '1.0.1' }, appCapabilities: {availableDisplayModes:['inline','fullscreen','pip']}
+            }).then(reply => {
+              if (!reply.result || typeof reply.result !== 'object') throw new Error('Invalid MCP handshake');
+              boundOrigin=reply.origin;
+              displayContext(reply.result.hostContext);
+              hostExpand=async()=>{if(disposed||!hostDisplayModes.includes('fullscreen'))return;const value=await request('ui/request-display-mode',{mode:'fullscreen'});if(disposed)return;if(!value.result||!['inline','fullscreen','pip'].includes(value.result.mode))throw Error('Host expansion unavailable');hostDisplayMode=value.result.mode;render();announce(hostDisplayMode==='fullscreen'?'expandedInHost':'hostRetainedMode');};
+              const context=reply.result.hostContext||{};
+              const typeOf=value=>Array.isArray(value)?'array':value===null?'null':typeof value;
+              const fields=Object.keys(context).slice(0,40).map(key=>({field:key.slice(0,64),type:typeOf(context[key])}));
+              const candidates=[];
+              for(const key of Object.keys(context).slice(0,40)) {
+                if(!/session|conversation|thread|task/i.test(key)||/token|secret|auth|cookie|password/i.test(key))continue;
+                candidates.push({field:key.slice(0,64),type:typeOf(context[key]),subfields:context[key]&&typeof context[key]==='object'&&!Array.isArray(context[key])?Object.keys(context[key]).slice(0,20).filter(k=>!/token|secret|auth|cookie|password/i.test(k)).map(k=>({field:k.slice(0,64),type:typeOf(context[key][k])})):[]});
+              }
+              hostProtocolDiagnostic={host:{name:clip(reply.result.hostInfo?.name,64).text,version:clip(reply.result.hostInfo?.version,32).text},protocol:clip(reply.result.protocolVersion,32).text,hostContextFields:fields,identityCandidateFields:candidates,toolCallIdType:typeOf(context.toolInfo?.id)};
+              const initialId=reply.result.hostContext?.toolInfo?.id;
+              if(validCallId(initialId))toolCallId=initialId;
+              const caps=reply.result.hostCapabilities || {};
+              const canText=!!(caps.message && typeof caps.message==='object' && 'text' in caps.message);
+              deliveryInfo=canText?'messageCapabilityDeclared':'messageCapabilityNotDeclared';
+              hostSend=canText ? async text=>{
+                const reply=await request('ui/message',{role:'user',content:[{type:'text',text}]});
+                if(!reply.result || typeof reply.result!=='object' || reply.result.isError===true)throw Error('Host did not accept message');
+              } : null;
+              // An opaque/sandboxed parent has no concrete target origin; source is always checked.
+              if (typeof reply.origin === 'string' && /^https?:\/\//.test(reply.origin)) origin = reply.origin;
+              parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, origin);
+              requestInitialPlacement();
+            }).catch(error => { connection = undefined; throw error; });
+          }
+          return connection;
+        }
+
+        return async (name, args) => {
+          await initialize();
+          const { result } = await request('tools/call', { name, arguments: args });
+          return readResult(result);
+        };
+      }
+
+      function browserTransport() {
+        let token;
+        const controllers = new Set();
+        transportCleanup = () => {for (const controller of controllers) controller.abort();controllers.clear();};
+        const hash = window.location.hash.slice(1);
+        if (hash) {
+          const params = new URLSearchParams(hash);
+          token = params.get('token') || (!hash.includes('=') ? hash : '');
+          // External browser links scrub their fragment. A native SDK-owned Canvas
+          // keeps its private fragment for this Canvas lifetime so host reloads can authenticate.
+          // Nothing is written to storage; fragments never enter HTTP requests/referrers.
+          if(SURFACE==='browser') {try { window.history.replaceState(null, '', window.location.pathname + window.location.search); }catch (_) { throw new Error('missingToken'); }}
+        }
+        if (!token || !/^[A-Za-z0-9_.~-]{1,512}$/.test(token)) throw new Error('missingToken');
+        return async (name, args) => {
+          const controller = new AbortController();
+          controllers.add(controller);
+          const timer = setTimeout(() => controller.abort(), ['agent_msg_team','agent_msg_action','agent_msg_deliver'].includes(name)?25000:TIMEOUT);
+          try {
+            const response = await fetch('/api/' + name, {
+              method: 'POST', mode: SURFACE === 'canvas' ? 'cors' : 'same-origin', credentials: 'omit', cache: 'no-store',
+              redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
+              headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+              body: JSON.stringify(args)
+            });
+            if (!response.ok) throw new Error(response.status === 401 ? 'authError' : response.status === 403 ? 'originError' : 'listError');
+            return readResult(await response.json());
+          } catch (error) {
+            if (SURFACE === 'canvas' && !['authError', 'originError', 'listError'].includes(error.message)) throw new Error('transportError');
+            throw error;
+          } finally {
+            controllers.delete(controller);
+            clearTimeout(timer);
+          }
+        };
+      }
+
+      let call;
+      let setupIssue;
+      try {
+        if (SURFACE === 'mcp') call = mcpTransport();
+        else if (SURFACE === 'browser' || SURFACE === 'canvas') call = browserTransport();
+        else setupIssue = 'listError';
+      } catch (error) {
+        setupIssue = ['missingHost', 'missingToken'].includes(error.message) ? error.message : 'listError';
+      }
+
+      const STATUS = { submitted:'Delivered', unknown:'Result unknown · not sent again', dismissed:'Ignored · not sent', submitting:'Delivering…' };
+      function node(tag, className, text) {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        if (text !== undefined) element.textContent = text;
+        return element;
+      }
+      function button(label, action, attrs = {}) {
+        const element = node('button', '', label);
+        element.type = 'button';
+        for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
+        element.addEventListener('click', action);
+        return element;
+      }
+      const join = (className, ...children) => {
+        const element = node('div', className);
+        element.append(...children.filter(child => child != null));
+        return element;
+      };
+      function section(title, children, controls) {
+        const element = node('section','section stack');
+        const heading = node('h2','',title);
+        element.append(join('row between',heading,controls),...children.filter(child=>child!=null));
+        return element;
+      }
+      function header(message) {
+        return InboxTemplate.renderCardHeader(message, {
+          stack:(...children)=>join('stack message-head',...children),
+          sender:name=> { const sender=node('strong','message-sender',name); sender.dir='auto'; return sender; },
+          metadata:text=>node('div','meta message-meta',text),
+          formatTime:seconds=> Number.isFinite(seconds) ? new Date(seconds*1000).toLocaleTimeString(locale) : '',
+          translate:t,
+        });
+      }
+      function cleanMessage(raw, index = 0) {
+        if (!raw || typeof raw.id !== 'string' || !ID.test(raw.id)) return null;
+        const preview = clip(raw.preview,256), body = typeof raw.body === 'string' ? clip(raw.body,16*1024) : null;
+        const status = ['pending','submitting','submitted','unknown','dismissed'].includes(raw.status) ? raw.status : 'pending';
+        const message = { id:raw.id,status,seq:Number.isFinite(raw.seq)?raw.seq:index,receivedAt:Number.isFinite(raw.receivedAt)?raw.receivedAt:undefined,
+          sender:clip(raw.sender,256).text,displaySender:clip(raw.displaySender,256).text,preview:preview.text,
+          truncated:preview.clipped || raw.truncated === true };
+        if (body) {message.body=body.text; message.truncated=message.truncated || body.clipped;}
+        if (raw.origin && typeof raw.origin === 'object') {
+          message.origin={};
+          for (const key of ['device','space','to']) {
+            if (typeof raw.origin[key] === 'string') message.origin[key]=clip(raw.origin[key],256).text;
+          }
+        }
+        return message;
+      }
+      function resetDetail(id) {
+        detailVersions.set(id,(detailVersions.get(id)||0)+1);
+        details.delete(id);
+      }
+      async function expand(id) {
+        if (listState !== 'ready' || !snapshot?.messages.some(m=>m.id===id)) return;
+        expanded.add(id);
+        const version=(detailVersions.get(id)||0)+1;
+        detailVersions.set(id,version);
+        details.set(id,{state:'loading'});
+        render();
+        try {
+          const payload=await call(READ,{id});
+          if (disposed || version!==detailVersions.get(id) || !expanded.has(id)) return;
+          const message=cleanMessage(payload.message);
+          if (!message || message.id!==id || typeof message.body!=='string') throw new Error('Unexpected message payload');
+          details.set(id,{state:'ready',message});
+        } catch (_) {
+          if (disposed || version!==detailVersions.get(id) || !expanded.has(id)) return;
+          details.set(id,{state:'error'});
+        }
+        render();
+      }
+      function collapse(id) {expanded.delete(id);resetDetail(id);render();}
+      async function copyBody(text) {
+        try {await navigator.clipboard.writeText(text);if (!disposed) announce('Copied.');}
+        catch {if (!disposed) announce('copyUnavailable');}
+      }
+      async function stopAuto() {
+        autoGeneration++;const previous=autoLease;autoEnabled=false;autoPaused=false;autoLease=null;if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;
+        if(SURFACE==='canvas'&&nativeWorkerOwned){autoBusy=true;if(!disposed)render();try{const stopped=await call('agent_msg_auto',{operation:'disable'});if(stopped.auto?.state!=='off')throw Error('Stop not confirmed');}catch(_) {autoPaused=true;if(!disposed)announce('autoStopUnconfirmed');}finally{autoBusy=false;}}
+        else if(previous) {try {await call('agent_msg_auto',{operation:'disable',epoch:previous.epoch,lease:previous.lease});} catch (_) {}}
+        if(!disposed)render();
+      }
+      async function syncNativeAuto() {
+        if(SURFACE!=='canvas'||!nativeDelivery||!autoAvailable||disposed||nativeSyncBusy||autoBusy)return;
+        nativeSyncBusy=true;const generation=autoGeneration;
+        try {
+          const result=await call('agent_msg_auto',{operation:'state'});
+          if(disposed||generation!==autoGeneration)return;
+          if(result.workerOwned!==true){autoAvailable=false;deliveryInfo='nativeUpgradeRequired';render();return;}
+          nativeWorkerOwned=true;const value=result.auto||{};
+          const active=value.state==='active',paused=value.state==='paused';
+          const changed=active!==autoEnabled||paused!==autoPaused||deliveryInfo==='nativeAutoStateUnavailable';
+          deliveryInfo='canvasBound';autoEnabled=active;autoPaused=paused;autoLease=active?value:null;
+          if(changed)render();
+          scheduleAuto();
+        } catch (_) {if(!disposed&&generation===autoGeneration&&deliveryInfo!=='nativeAutoStateUnavailable'){deliveryInfo='nativeAutoStateUnavailable';render();}}
+        finally {nativeSyncBusy=false;}
+      }
+      async function toggleAuto() {
+        if(!autoAvailable||autoBusy||disposed)return;
+        if(SURFACE==='canvas'&&!nativeWorkerOwned){await syncNativeAuto();if(!nativeWorkerOwned)return;}
+        if(autoEnabled)return;
+        autoBusy=true;const generation=autoGeneration,binding=hostBinding;render();
+        try {const result=await call('agent_msg_auto',{operation:'enable'});const value=result.auto||result;
+          if(value.state!=='active'||!Number.isSafeInteger(value.epoch)||typeof value.lease!=='string')throw Error('Auto lease unavailable');
+          if(disposed||generation!==autoGeneration||binding!==hostBinding||tab!=='inbox'){try{await call('agent_msg_auto',{operation:'disable',epoch:value.epoch,lease:value.lease});}catch(_){}return;}
+          autoLease=value;autoEnabled=true;autoPaused=false;nativeWorkerOwned=SURFACE==='canvas'?result.workerOwned===true:nativeWorkerOwned;scheduleAuto();
+        } catch(_) {announce('autoEnableError');}
+        finally {autoBusy=false;if(!disposed)render();}
+      }
+      function scheduleAuto() {if((autoEnabled||(SURFACE==='canvas'&&nativeWorkerOwned))&&!disposed&&autoTimer===null&&!autoTickBusy){autoTimer=setTimeout(()=>void autoTick(),3000);}}
+      async function autoTick() {
+        autoTimer=null;if(disposed||autoTickBusy||(!autoEnabled&&!(SURFACE==='canvas'&&nativeWorkerOwned)))return;
+        autoTickBusy=true;const generation=autoGeneration;
+        try {
+          if(SURFACE==='canvas'&&nativeWorkerOwned){await syncNativeAuto();if(tab==='inbox')await refresh(true);return;}
+          if(tab!=='inbox')return;
+          const status=await call('agent_msg_auto',{operation:'heartbeat',epoch:autoLease.epoch,lease:autoLease.lease});
+          if((status.auto||status).state!=='active')throw Error('Auto lease expired');
+          await refresh(true);
+          if(!snapshot||listState!=='ready')throw Error('Inbox read unavailable');
+          const id=snapshot.nextAutoId;
+          if(id&&autoEnabled&&!delivering&&generation===autoGeneration)await deliverMessage(id,true);
+        } catch(_) {if(generation===autoGeneration){await stopAuto();announce('autoStopped');}}
+        finally {autoTickBusy=false;scheduleAuto();}
+      }
+      async function deliverMessage(id, automatic=false) {
+        if(!nativeDelivery||delivering||disposed||listState!=='ready'||!snapshot)return;
+        if(automatic ? (!autoEnabled||!autoLease||snapshot.nextAutoId!==id||tab!=='inbox')
+          : !snapshot.messages.some(m=>m.id===id&&m.status==='pending'))return;
+        delivering=true;const binding=hostBinding,autoScope=autoGeneration,lease=autoLease;
+        const mode=automatic?'auto':'manual';const credentials=automatic?{epoch:lease.epoch,lease:lease.lease}:{};let reserved=false;
+        const bindingCurrent=()=>!disposed&&binding===hostBinding;
+        const canHandoff=()=>bindingCurrent()&&(!automatic||(autoEnabled&&autoGeneration===autoScope&&autoLease===lease&&tab==='inbox'));
+        render();
+        try {
+          if(SURFACE==='mcp') {
+            const reservation=await call('agent_msg_reserve',{id,mode,...credentials});reserved=true;
+            if(reservation.message?.id!==id||typeof reservation.message.deliveryText!=='string'||!canHandoff())throw Error('Delivery binding changed');
+            if(automatic) {
+              const {auto: active}=await call('agent_msg_auto',{operation:'state',...credentials});
+              if(active?.state!=='active'||active.epoch!==lease.epoch||active.lease!==lease.lease||!canHandoff())throw Error('Auto grant changed');
+            }
+            await hostSend(reservation.message.deliveryText);
+            if(!bindingCurrent())throw Error('Conversation binding changed');
+            await call('agent_msg_finish',{id,status:'submitted'});reserved=false;
+          } else {
+            const result=await call('agent_msg_deliver',{id,...(automatic?{mode,...credentials}:{})});
+            if(result.status!=='submitted')throw Error('Native handoff unknown');
+          }
+          if(!disposed)announce('deliveryAccepted');
+        } catch (_) {
+          if(reserved){try {await call('agent_msg_finish',{id,status:'unknown'});}catch(_) {}}
+          if(automatic&&autoScope===autoGeneration)await stopAuto();
+          if(!disposed)announce('deliveryUnconfirmed');
+        } finally {delivering=false;if(!disposed) await refresh(true);}
+      }
+      function card(message) {
+        const done=InboxView.isFinished(message), open=expanded.has(message.id), entry=details.get(message.id);
+        const container=node('article','msg'+(done && !open?' folded row':' stack')+(message.status==='pending'?' new':''));
+        container.setAttribute('data-message-id',message.id);
+        if (done && !open) {
+          container.append(join('stack message-head',header(message),node('div','meta message-preview',t(STATUS[message.status])+' · '+(message.preview||t('noPreview')))),
+            button(t('Show message'),()=>void expand(message.id),{'aria-expanded':false}));
+          return container;
+        }
+        container.append(header(message));
+        if (message.origin?.to?.startsWith('@')) container.append(node('div','note',t('frontDeskOrigin',{address:message.origin.to})));
+        if (STATUS[message.status]) container.append(node('div','note',t(STATUS[message.status])));
+        const actions=join('row actions');
+        if (!open) {
+          container.append(node('div','body',message.preview||t('noPreview')));
+          actions.append(button(t('Show all'),()=>void expand(message.id),{'aria-expanded':false}));
+        } else if (entry?.state==='ready') {
+          const body=node('div','body',entry.message.body||t('noBody')); body.dir='auto'; container.append(body);
+          if (entry.message.truncated) container.append(node('div','note',t('clipped')));
+          if (done) actions.append(button(t('Copy text'),()=>void copyBody(entry.message.body)));
+          actions.append(button(t(done?'Close':'Show less'),()=>collapse(message.id),{'aria-expanded':true}));
+        } else {
+          container.append(node('div',entry?.state==='error'?'note warn':'note',t(entry?.state==='error'?'messageError':'reading')));
+          if (entry?.state==='error') actions.append(button(t('Show all'),()=>void expand(message.id),{'aria-expanded':true}));
+          actions.append(button(t('Close'),()=>collapse(message.id),{'aria-expanded':true}));
+        }
+        if(nativeDelivery && message.status==='pending') {const b=button(t('Deliver'),()=>void deliverMessage(message.id));b.disabled=delivering;actions.append(b);}
+        container.append(actions);
+        return container;
+      }
+      const badgeLabels=new Map([['owner','roleOwner'],['master','master'],['admin','admin'],['member','member']]);
+      const relayFailure='Unable to read this Space. Its relay may be offline or unavailable.';
+      const productPrimitives = {
+        t, stack:(...children)=>join('stack',...children), row:(...children)=>join('row between',...children),
+        title:text=>node('h1','',text), strong:text=>node('strong','',text), address:text=>node('div','address',text), badge:text=>node('span','badge',badgeLabels.has(text)?t(badgeLabels.get(text)):text),
+        muted:text=>node('div','note',text), warning:text=>node('div','warn',text===relayFailure?t('relayUnavailable'):text), feedback:message=>node('div','note',message),
+        nav:children=>join('row tabs',...children), section, card:children=>join('msg stack',...children),
+        button:(text,action,opts={})=>{
+          const b=button(text,action,{'aria-pressed':!!opts.pressed}); b.className=opts.primary?'primary':''; b.disabled=!!opts.disabled; return b;
+        },
+        select:(label,value,options,changed)=>{
+          const control=node('select'); control.value=value;
+          for(const opt of options) {const o=node('option','',opt.label);o.value=opt.value;o.selected=opt.value===value;control.append(o);}
+          control.addEventListener('change',()=>changed(control.value));return join('field stack',node('strong','',label),control);
+        },
+        field:(key,label,value,help,save,disabled)=>{
+          const form=node('form','field stack'),input=node('input'),warning=node('div','note',help),submit=button(t('Save'),()=>{});
+          input.value=drafts.has(key)?drafts.get(key):value;input.disabled=disabled;submit.type='submit';submit.disabled=disabled;
+          input.addEventListener('input',()=>{drafts.set(key,input.value);const bad=key.startsWith('display')&&!InboxView.validDisplayNameLength(input.value);submit.disabled=disabled||bad;warning.textContent=bad?t('Up to 64 UTF-8 bytes. Leave it empty to show only the machine name.'):help;});
+          form.append(join('stack',node('strong','',label),join('row',input,submit)),warning);
+          form.addEventListener('submit',async event=>{event.preventDefault();if(disabled||settingsBusy)return;if(key.startsWith('display')&&!InboxView.validDisplayNameLength(input.value))return;const ok=await save(input.value);if(ok)drafts.delete(key);});return form;
+        },
+      };
+      const sessionValue = () => settings?.session || snapshot?.session || {};
+      const selected = () => InboxProduct.selectedSpace(team,sessionValue(),pickedSpace);
+      function state() {return {headerAlreadyShown:true,tab,session:sessionValue(),space:selected(),waiting:snapshot?InboxView.groups(snapshot).waiting.length:0,team,capabilities:{...(settings?.capabilities||{}),delivery:nativeDelivery,auto:autoAvailable},loading:teamLoading,error:teamError?t(teamError):'',busy:settingsBusy,problems:problems.map(({title,detail})=>({title:t(title),detail:t(detail)}))};}
+      function renderNotice() {
+        $('notice').textContent=notice?[t(notice.title),notice.detail?t(notice.detail):''].filter(Boolean).join(' '):'';
+      }
+      function announce(title,detail='') {
+        notice={title,detail};renderNotice();
+        if(detail){problems.unshift(notice);problems.splice(30);}
+      }
+      async function loadTeam() {
+        if(setupIssue||disposed||teamLoading)return;
+        const g=++teamGeneration;teamLoading=true;
+        try {const data=await call('agent_msg_team',{});if(disposed||g!==teamGeneration)return;if(!data.team||!Array.isArray(data.team.spaces))throw Error('Invalid team response');team=data.team;teamError='';}
+        catch(_){if(!disposed&&g===teamGeneration){teamError='teamLoadError';announce('Team',teamError);}}
+        finally {if(!disposed&&g===teamGeneration){teamLoading=false;render();}}
+      }
+      async function loadSettings() {
+        if(setupIssue||disposed||settingsLoading)return;
+        const g=++profileGeneration;settingsLoading=true;
+        try {const data=await call('agent_msg_settings',{});if(disposed||g!==profileGeneration)return;if(!data.settings?.session||!data.settings?.capabilities)throw Error('Invalid settings response');settings=data.settings;settingsError='';}
+        catch(_){if(!disposed&&g===profileGeneration){settingsError='settingsLoadError';announce('Settings',settingsError);}}
+        finally {if(!disposed&&g===profileGeneration){settingsLoading=false;render();}}
+      }
+      function selectTab(next) {if(next!=='inbox'&&SURFACE!=='canvas')void stopAuto();tab=next;deskConfirm=null;render();if(next!=='inbox'){void loadTeam();void loadSettings();}}
+      async function change(args) {
+        if(settingsBusy||disposed||!settings)return false;
+        settingsBusy=true;render();
+        try {const result=await call('agent_msg_action',args);if(disposed)return false;teamGeneration++;profileGeneration++;teamLoading=false;settingsLoading=false;announce(result.published===false?'remotePublicationPending':'Saved.');deskConfirm=null;settingsBusy=false;await Promise.all([loadTeam(),loadSettings()]);await refresh();return true;}
+        catch(error){if(!disposed)announce('Settings',/timed out|transportError/i.test(error.message)?'saveUnconfirmed':'saveError');return false;}
+        finally {settingsBusy=false;if(!disposed)render();}
+      }
+      const deskActions = (target,space) => {deskConfirm={target,space};render();};
+      function confirmation() {
+        if(!deskConfirm)return null;const {target,space}=deskConfirm;
+        const label=target==='default'?t('Use machine default'):target==='none'?t('No one'):sessionValue().name;
+        return join('msg stack',node('div','', t('changeFrontDesk',{space,label})),join('row',
+          productPrimitives.button(t('Confirm change'),()=>void change({action:'front-desk',target,space,confirmed:true}),{disabled:settingsBusy}),
+          button(t('Cancel'),()=>{deskConfirm=null;render();})));
+      }
+      function requestInitialPlacement() {
+        if(SURFACE!=='mcp'||!PREFER_EXPANDED||disposed||initialPlacementAttempted)return;
+        if(hostDisplayMode==='fullscreen'){initialPlacementAttempted=true;return;}
+        if(!hostExpand||!hostDisplayModes.includes('fullscreen'))return;
+        initialPlacementAttempted=true;
+        void hostExpand().catch(()=>{if(!disposed)announce('automaticExpandError');});
+      }
+      const modeLabel=()=>t(!nativeDelivery?'delivery.unavailable':autoBusy?'modeChanging':autoPaused?'modePaused':autoEnabled?'modeAuto':'modeManual');
+      function renderInboxPage() {
+        const p=node('div','stack');
+        if(nativeDelivery) {
+          const autoSelected=autoEnabled||autoPaused;
+          const manual=button(t('delivery.manual'),()=>{if(autoSelected||autoBusy)void stopAuto();},{'aria-pressed':!autoSelected});
+          const auto=button(t('delivery.auto'),()=>void toggleAuto(),{'aria-pressed':autoSelected});
+          manual.className=autoSelected?'':'primary';auto.className=autoSelected?'primary':'';
+          auto.disabled=!autoAvailable||autoBusy;
+          const choices=join('row',manual,auto);
+          choices.setAttribute('role','group');choices.setAttribute('aria-label',t('delivery.mode'));
+          p.append(choices);
+        }
+        const modeStatus=node('div','note',modeLabel());modeStatus.setAttribute('role','status');
+        p.append(modeStatus,node('div','note',t(nativeDelivery?'helpAvailable':'helpUnavailable')));
+        if(PREFER_EXPANDED&&nativeDelivery&&!autoEnabled&&!autoPaused&&!autoBusy)p.append(node('div','note',t('autoRestartNotice')));
+        if(SURFACE==='mcp' && hostDisplayMode!=='fullscreen' && hostDisplayModes.includes('fullscreen') && hostExpand)p.append(button(t('expandInHost'),()=>void hostExpand().catch(()=>announce('hostExpandError'))));
+        if(deliveryInfo)p.append(node('div','note',t(deliveryInfo)));
+        if(SURFACE==='mcp')p.append(node('div','note',t('viewDiagnostics',{id:viewInstance,mode:hostDisplayMode,modes:hostDisplayModes.join('/')||'-',pings:hostPingCount})));
+        if(listState!=='ready'||!snapshot)return p;
+        p.append(...InboxTemplate.renderInboxSections(snapshot,{showOlder,section,waitingCard:card,recentCard:card,translate:t,waitingLimit:LIMIT,empty:()=>[node('div','empty',t('empty'))],
+          recentControls:older=>join('row',older?button(t('Older')+(showOlder?' ▴':' ▾'),()=>{showOlder=!showOlder;render();},{'aria-expanded':showOlder}):null,button(t('Fold recent'),()=>{showOlder=false;for(const m of snapshot.messages)if(InboxView.isFinished(m))collapseQuiet(m.id);render();})),
+          betweenSections:snapshot.remaining>0?node('div','note',t('remaining',{count:snapshot.remaining,limit:LIMIT})):null}));return p;
+      }
+      function render() {
+        document.documentElement.lang=locale;document.title=t('title');
+        $('title').textContent=t('title');$('mode').textContent=modeLabel();$('footer').textContent=t(!nativeDelivery?'footerUnavailable':autoEnabled?'footerAuto':autoPaused?'footerPaused':'footerManual');
+        $('language').setAttribute('aria-label',t('languageLabel'));renderNotice();
+        $('refresh').textContent=t('Refresh');$('refresh').disabled=listState==='loading'||settingsBusy||delivering||!!setupIssue;
+        $('session').textContent=snapshot?.session?[snapshot.session.name,snapshot.session.host].filter(Boolean).join(' · '):'';
+        $('status').hidden=listState==='ready';$('status').className=listState==='error'?'note warn':'note';$('status').textContent=listState==='error'?t(listIssue):listState==='loading'?t('loading'):'';
+        const content=$('content');content.setAttribute('aria-busy',String(listState==='loading'));content.replaceChildren();
+        if(listState!=='ready'||!snapshot)return;
+        const product=InboxProduct.shell(state(),productPrimitives,{tab:selectTab,headerActions:()=>null,inbox:renderInboxPage,
+          team:()=>InboxProduct.team(state(),productPrimitives,{refresh:()=>void loadTeam(),space:value=>{pickedSpace=value;deskConfirm=null;render();},desk:deskActions,management:confirmation}),
+          settings:()=>settingsError?productPrimitives.warning(t(settingsError)):settingsLoading&&!settings?productPrimitives.muted(t('loading')):InboxProduct.settings(state(),productPrimitives,{
+            rename:name=>change({action:'rename',name}),summary:text=>change({action:'summary',text}),share:(on,space)=>void change({action:'share',on,space}),setName:(name,space)=>change({action:'set-name',name:InboxView.normalizeDisplayName(name),space}),about:t('title'),aboutExtra:()=>hostProtocolDiagnostic?join('stack',node('strong','',t('hostProtocolFields')),node('p','note',t('protocolDiagnosticNote')),node('pre','note',JSON.stringify(hostProtocolDiagnostic,null,2)),button(t('copyProtocolFields'),()=>void copyBody(JSON.stringify(hostProtocolDiagnostic,null,2)))):null})});
+        content.append(product);
+      }
+      function collapseQuiet(id) {expanded.delete(id);resetDetail(id);}
+      async function refresh(silent=false) {
+        const generation=++listGeneration;
+        const previous=JSON.stringify(snapshot),previousCapabilities=nativeDelivery+'|'+autoAvailable;
+        const keep=silent&&snapshot&&listState==='ready';if(!keep)listState=setupIssue?'error':'loading';listIssue=setupIssue||'listError';if(!keep)render();
+        if (setupIssue || disposed) return;
+        try {
+          const result=await call(LIST,{});
+          if (disposed || generation!==listGeneration) return;
+          if (!Array.isArray(result.messages)) throw new Error('Unexpected inbox view');
+          const seen=new Set(), messages=[];
+          const candidates=result.messages.concat(Array.isArray(result.recent)?result.recent:[]);
+          for (const [index,raw] of candidates.slice(0,1000).entries()) {
+            const message=cleanMessage(raw,index);
+            if (message&&!seen.has(message.id)) {messages.push(message);seen.add(message.id);}
+          }
+          // The dedicated mailbox never displays unaddressed data, even if a bad host returns it.
+          nativeDelivery=(SURFACE==='canvas' && result.capabilities?.delivery===true)||(SURFACE==='mcp'&&typeof hostSend==='function');
+          autoAvailable=nativeDelivery&&(SURFACE==='mcp'||result.capabilities?.auto===true);
+          if(SURFACE==='canvas'&&(!nativeDelivery||!['nativeAutoStateUnavailable','nativeUpgradeRequired'].includes(deliveryInfo)))deliveryInfo=nativeDelivery?'canvasBound':'canvasNotBound';
+          snapshot={messages,unaddressed:[],auto:{state:'off'},nextAutoId:typeof result.nextAutoId==='string'&&ID.test(result.nextAutoId)?result.nextAutoId:null,remaining:Number.isSafeInteger(result.remaining)&&result.remaining>0?result.remaining:0,
+            session:result.session?{name:clip(result.session.name,128).text,host:clip(result.session.host,64).text}:undefined};
+          for (const id of [...expanded]) if (!seen.has(id)) collapseQuiet(id);
+          listState='ready';
+        } catch (error) {
+          if(disposed||generation!==listGeneration) return;
+          snapshot=null;
+          for(const id of [...expanded]) collapseQuiet(id);
+          listIssue=['authError','originError','transportError'].includes(error.message)?error.message:'listError';listState='error';
+        }
+        if(!keep||listState!=='ready'||previous!==JSON.stringify(snapshot)||previousCapabilities!==nativeDelivery+'|'+autoAvailable)render();
+        requestInitialPlacement();
+        if(SURFACE==='canvas'&&nativeDelivery&&autoAvailable)void syncNativeAuto();
+      }
+      $('refresh').addEventListener('click',()=>{if(listState!=='loading'){void refresh();if(tab!=='inbox'){void loadTeam();void loadSettings();}}});
+      const languages=InboxI18n.locales();
+      $('language').append(...languages.map(({id,label})=>{const option=node('option','',label);option.value=id;return option;}));
+      $('language').value=locale;
+      $('language').addEventListener('change',()=>{locale=InboxI18n.resolve($('language').value);$('language').value=locale;render();});
+      window.addEventListener('focus',()=>{if(SURFACE==='canvas')void syncNativeAuto();});
+      window.addEventListener('pagehide',()=>{if(SURFACE==='canvas'){if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;}else void stopAuto();hostBinding++;disposed=true;listGeneration++;teamGeneration++;profileGeneration++;for(const id of [...expanded]) collapseQuiet(id);transportCleanup();});
+      render();void refresh();
+    })();
+  </script>
+</body></html>

@@ -1,0 +1,22 @@
+{
+  "name": "agent-msg-opencode-inbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Native Agent Msg Inbox pinned in OpenCode Desktop's side region; requires the Agent Msg Delivery checkout.",
+  "exports": { "./gui-experimental": "./dist/gui-experimental.cjs" },
+  "files": ["dist", "src"],
+  "scripts": { "build": "vite build", "test": "node --test tests/*.test.mjs" },
+  "dependencies": { "@opencode/plugin": "2.5.1" },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "solid-js": "1.9.21",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17"
+  },
+  "overrides": {
+    "parse5": "^8.1.1",
+    "tar": "^8.2.1"
+  }
+}

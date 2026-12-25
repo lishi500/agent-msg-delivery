@@ -1,0 +1,114 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Agent Msg Inbox panel preview</title>
+<style>body{font:13px system-ui;margin:0;padding:16px;background:#f6f6f6}iframe{width:640px;height:900px;border:1px solid #ddd;border-radius:10px;background:#fff}
+#log{font:11px ui-monospace,monospace;color:#666;margin-top:8px;white-space:pre-wrap}</style></head>
+<body>
+<!-- Development preview: the Cursor panel in an iframe with a fake MCP Apps host and sample data (two spaces).
+     Open this file in a browser; nothing here talks to a real inbox or relay. ?one=1 shows a single space;
+     ?shot=1 fills the window with a small example for the README screenshots (docs/images). -->
+<iframe id="panel" src="../panel.html"></iframe>
+<div id="log"></div>
+<script>
+const CHAT = '2f0c8d1e-55aa-4b1c-9d0e-0123456789ab';
+const shot = new URLSearchParams(location.search).has('shot');
+const one = shot || new URLSearchParams(location.search).has('one');
+const now = Date.now() / 1000;
+const msg = (seq, sender, body, extra) => Object.assign({id: 'm' + seq, seq, sender, to: CHAT, toName: 'cursor-7a8b9c', preview: body.split('\n')[0], body,
+  receivedAt: now - 600 + seq * 30, status: 'pending'}, extra || {});
+const snap = {
+  session: {threadId: CHAT, name: 'cursor-7a8b9c', host: 'cursor', summary: 'Cursor side of the inbox', visibility: 'local',
+            reach: one ? undefined : {team: 'local', studio: 'shared'}},
+  spaces: one ? ['team'] : ['team', 'studio'],
+  messages: [
+    msg(1, 'claude-1a2b3c', 'Old note one', {status: 'submitted', attempt: {at: now - 500, mode: 'manual'}}),
+    msg(2, 'claude-1a2b3c', 'Old note two', {status: 'submitted', attempt: {at: now - 480, mode: 'manual'}}),
+    msg(3, 'frontend', 'Ignored suggestion', {status: 'dismissed', attempt: {at: now - 460}}),
+    msg(4, 'backend', 'Schema is merged', {status: 'submitted', attempt: {at: now - 440, mode: 'auto'}}),
+    msg(5, 'claude-1a2b3c', '你好，这是来自 Claude Code 的测试消息，发给这个 Cursor 对话。收到后请回复一句“收到”。\n\nSecond paragraph with details.',
+        {attachments: [{name: 'cursor-hello.md', size: 182}]}),
+    msg(6, 'win-claude@win', 'Can you check the build on the Mac?', {origin: {device: 'win', sender: 'win-claude', to: 'cursor-7a8b9c@mac', space: 'team'}}),
+  ],
+  unaddressed: [msg(7, 'relay', 'alex-mac joined the space', {to: null, toName: null, origin: {device: 'relay'}})],
+  otherSessions: [{threadId: 'codex-thread', name: 'frontend', pending: 3, host: 'codex', link: 'codex://threads/codex-thread'}],
+  auto: {state: 'off', epoch: 0, pausedReason: null},
+  chat: {busy: false, at: null},
+};
+if (shot) {
+  document.head.insertAdjacentHTML('beforeend', '<style>body{padding:0}iframe{width:100vw;height:100vh;border:0;border-radius:0;display:block}#log{display:none}</style>');
+  snap.session.name = 'cursor-web';
+  snap.session.summary = 'Web client: checkout page';
+  snap.session.visibility = 'shared';
+  snap.session.reach = {team: 'shared'};
+  snap.messages = [
+    msg(1, 'claude-api', 'Is the coupon field optional?', {status: 'submitted', attempt: {at: now - 500, mode: 'manual'}}),
+    msg(2, 'codex-tests', 'Checkout tests pass on main', {status: 'submitted', attempt: {at: now - 440, mode: 'auto'}}),
+    msg(5, 'claude-api', 'The orders endpoint now returns a currency field. Notes are attached; please use it on the checkout page.', {attachments: [{name: 'orders-api.md', size: 2184}]}),
+    msg(6, 'codex-tests@build-pc', 'Two checkout tests fail on Windows only. Can you look at the date picker?', {origin: {device: 'build-pc', sender: 'codex-tests', to: 'cursor-web@laptop', space: 'team', displayName: "Sam's PC"}}),
+  ];
+  snap.unaddressed = [];
+  snap.otherSessions = [];
+}
+const machine = (name, lastSeen, sessions, extra) => Object.assign({name, displayName: '', lastSeen, role: 'member', frontDesk: null, me: false, sessions}, extra || {});
+const team = {
+  now,
+  local: [
+    {threadId: CHAT, name: 'cursor-7a8b9c', host: 'cursor', current: true, pending: 2, lastSeen: now, summary: 'Cursor side of the inbox', visibility: 'local', reach: {team: 'local', studio: 'shared'}},
+    {threadId: 't1', name: 'claude-1a2b3c', host: 'claude', current: false, pending: 0, lastSeen: now - 30, summary: 'Mac front desk: builds Agent Msg Delivery', visibility: 'front', reach: {team: 'front', studio: 'local'}},
+    {threadId: 't2', name: 'claude-4d5e6f', host: 'claude', current: false, pending: 0, lastSeen: now - 60, summary: 'Studio 服务端：接口约定、视频章节', visibility: 'local', reach: {team: 'local', studio: 'front'}},
+    {threadId: 't3', name: 'frontend', host: 'codex', current: false, pending: 3, lastSeen: now - 3000, summary: 'Builds the web UI', visibility: 'shared', reach: {team: 'shared', studio: 'local'}},
+  ],
+  desk: {name: 'claude-1a2b3c', threadId: 't1', source: 'default'},
+  desks: {team: {name: 'claude-1a2b3c', threadId: 't1', source: 'default'}, studio: {name: 'claude-4d5e6f', threadId: 't2', source: 'space'}},
+  spaces: [
+    {space: 'team', relay: 'https://agent-msg-relay.example.workers.dev', device: 'mac', me: {device: 'mac', displayName: 'AlexMac', role: 'master'},
+     machines: [machine('mac', now, [], {me: true, role: 'master'}),
+                machine('win', now - 20, [{name: 'win-claude', front: true, summary: 'Front desk of the desk PC'}, {name: 'coordinator', summary: 'Hands out tasks'}], {displayName: 'DeskPC', frontDesk: 'win-claude'}),
+                machine('win2', now - 7200, [{name: 'win2-claude', front: true, summary: ''}], {role: 'admin', frontDesk: 'win2-claude'})],
+     invites: [{id: 'inv1', role: 'member', createdBy: 'mac', expires: now + 80000, note: 'for alex'}]},
+    {space: 'studio', relay: 'https://agent-msg-studio.example.workers.dev', device: 'mac', me: {device: 'mac', displayName: '', role: 'master'},
+     machines: [machine('mac', now, [], {me: true, role: 'master'})], invites: []},
+  ].slice(0, one ? 1 : 2),
+};
+if (shot) {
+  team.local = [
+    {threadId: CHAT, name: 'cursor-web', host: 'cursor', current: true, pending: 2, lastSeen: now, summary: 'Web client: checkout page', visibility: 'shared', reach: {team: 'shared'}},
+    {threadId: 't1', name: 'claude-api', host: 'claude', current: false, pending: 0, lastSeen: now - 30, summary: 'Orders API', visibility: 'front', reach: {team: 'front'}},
+    {threadId: 't3', name: 'antigravity-docs', host: 'antigravity', current: false, pending: 0, lastSeen: now - 3000, summary: 'User guide', visibility: 'local', reach: {team: 'local'}},
+  ];
+  team.desk = {name: 'claude-api', threadId: 't1', source: 'default'};
+  team.desks = {team: team.desk};
+  team.spaces = [{space: 'team', relay: 'https://agent-msg-relay.example.workers.dev', device: 'laptop', me: {device: 'laptop', displayName: "Alex's laptop", role: 'master'}, invites: [],
+    machines: [machine('laptop', now, [], {me: true, role: 'master', displayName: "Alex's laptop"}),
+               machine('build-pc', now - 20, [{name: 'codex-tests', front: true, summary: 'Runs the test suites'}, {name: 'claude-review', summary: 'Reviews pull requests'}], {displayName: "Sam's PC", frontDesk: 'codex-tests'})]}];
+}
+// ?tab=Team or ?tab=Settings opens that tab once the panel has drawn (for screenshots).
+const startTab = new URLSearchParams(location.search).get('tab');
+if (startTab) setTimeout(() => {
+  try { [...frame.contentDocument.querySelectorAll('.tabs button')].find(b => b.textContent.startsWith(startTab)).click(); } catch (e) { log('tab: ' + e); }
+}, 600);
+const log = t => { document.getElementById('log').textContent = t + '\n' + document.getElementById('log').textContent; };
+const frame = document.getElementById('panel');
+const tools = {
+  inbox_list: () => snap,
+  inbox_team: () => ({team}),
+  inbox_relay: a => (a.action === 'invite' ? {invite: {message: 'Join my relay with code SAMPLE-' + a.args[0]}} : {url: 'https://example.com'}),
+};
+window.addEventListener('message', e => {
+  if (e.source !== frame.contentWindow) return;
+  const m = e.data;
+  if (!m || m.jsonrpc !== '2.0' || !m.method) return;
+  const reply = result => frame.contentWindow.postMessage({jsonrpc: '2.0', id: m.id, result}, '*');
+  if (m.method === 'ui/initialize') {
+    reply({hostContext: {}});
+    setTimeout(() => frame.contentWindow.postMessage({jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: {structuredContent: {chat: CHAT}}}, '*'), 50);
+  } else if (m.method === 'tools/call') {
+    const {name, arguments: a} = m.params;
+    log('tools/call ' + name + ' ' + JSON.stringify(a));
+    const fn = tools[name];
+    reply({content: [{type: 'text', text: 'ok'}], structuredContent: fn ? fn(a) : {}});
+  } else if ('id' in m) {
+    log(m.method + ' ' + JSON.stringify(m.params || {}).slice(0, 120));
+    reply({});
+  }
+});
+</script></body></html>

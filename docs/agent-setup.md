@@ -1,0 +1,307 @@
+# Setting up Agent Msg Delivery: a guide for the agent
+
+You are a coding agent (Claude Code, Codex, Cursor, Antigravity, dsh, ...) on a user's computer, and the user wants
+Agent Msg Delivery here. Confirm the local changes the user wants. Joining or deploying a relay, opening firewall ports, and changing session reachability each require authorization for the specific target and change.
+
+On Windows use `python` instead of `python3`, and `%USERPROFILE%\.agent-msg-delivery` instead of `~/.agent-msg-delivery`
+(PowerShell: `$env:USERPROFILE\.agent-msg-delivery`). If `python --version`
+prints nothing or ends with code 9009, it is only the Microsoft Store placeholder: look for a real Python (`py -3`, or its full
+path) and use that in every command. Other differences are noted where they matter.
+
+## Who does what
+
+| Step | Agent | Person |
+|---|---|---|
+| Install Python 3.9+ (3.7 is enough for the core alone) and git if missing | says what is missing | installs them (both need an installer or administrator rights) |
+| Clone, install the core, install plugins, autostart, front desk, summaries | does all of it | restarts the apps afterwards, when asked to |
+| Join a team's relay | runs the join | gets the invite from the relay's master or an admin; picks the machine's name and display name |
+| A new relay on Cloudflare | prepares a deployment plan and local tests | separately authorizes the target account and deployment, then signs in |
+| A new relay on its own Linux server | prepares the plan and checks requirements | separately authorizes the host, root operations, and listener/firewall scope |
+| Who other machines can reach | shares only what the user asked for | decides |
+
+## Ground rules
+
+- Ask before installing anything the user did not ask for, and before changing any app's settings file by hand. The
+  installers in this repository only touch Agent Msg Delivery's own files and each app's plugin folder or plugin list. One
+  exception: the Cursor installer also adds its hooks to `~/.cursor/hooks.json` (other entries stay, and the file as it
+  was is kept as `hooks.json.before-agent-inbox`).
+- Invite codes, device tokens (`~/.agent-msg-delivery/spaces/*.json`, `relay.json`), the Cloudflare admin token and `connector.py web`
+  links are secrets. Do not put them in chat, a commit, a report, shared logs, or commands visible to other users. Prefer a protected input file or a private user-controlled prompt when the tool supports one. Use admin tools that print credentials only from a private user terminal.
+- Never use `--dangerously-*` flags, never bypass a git hook, and do not restart or type into the user's other
+  sessions. Tell the user what to restart.
+- When you test something by hand, point everything at a throwaway folder, so nothing reaches the real inbox or
+  relays: `AGENT_MSG_DELIVERY_HOME=<temp folder> AGENT_INBOX_RUNTIME=<temp folder>/inbox python3 ...`.
+
+## 1. Look first
+
+```sh
+git clone https://github.com/lishi500/agent-msg-delivery.git agent-msg-delivery    # or: git pull in an existing clone
+cd agent-msg-delivery
+python3 core/doctor.py
+```
+
+Clone it into a folder the user keeps, not a temporary one: Claude Code loads its plugin from there, and updates are a
+`git pull` in it. To use Agent Msg Delivery the user needs no GitHub account; GitHub only serves the code.
+
+`doctor.py` only reads. It checks Python and git, the core, the inbox, the relay, the connector and its login item,
+the front desk, and the plugin for each app it finds. For each gap it prints the fix and who can run it:
+`->` you, `-> [ask]` you, after asking the user, `-> [person]` only the person. `--json` gives the same as
+`[{"check", "status", "detail", "fix", "who"}]`; `--offline` skips the relay. It exits 1 if anything is broken.
+
+Run it again after each step below, and at the end.
+
+## 2. Install the core
+
+```sh
+python3 core/install.py
+```
+
+This copies `core/` to `~/.agent-msg-delivery/core` and makes the inbox `~/.agent-msg-delivery/inbox`. Running it again updates
+the code and keeps the inbox, `relay.json` and the log. The core is Python's standard library only: nothing to `pip
+install`. See [dependencies.md](dependencies.md).
+
+Sessions on this machine can now message each other: `python3 ~/.agent-msg-delivery/core/send.py --list`.
+
+## 3. Install the plugin for each app
+
+Install only for the apps `doctor.py` found. Each one shows an Agent Msg Inbox panel in its sessions.
+
+| App | Command (from the repository) | Then the person |
+|---|---|---|
+| Claude Code (macOS, Windows) | `claude plugin marketplace add "$PWD/hosts/claude-code"` then `claude plugin install agent-inbox@agent-msg-delivery --scope user` | starts new sessions (open ones do not get it) and accepts "turn on mods" if asked |
+| Codex Desktop | `python3 hosts/codex/install.py --register` | restarts Codex |
+| Cursor | `python3 hosts/cursor/install.py` | restarts Cursor, then types `/inbox` in a chat |
+| Antigravity | `python3 hosts/antigravity/install.py` | turns the plugin and its sidecar on in Antigravity; Auto is per conversation, in its side panel or with `connector.py auto <session>` |
+| dsh | `dsh plugin --profile web add "file:$PWD/hosts/dsh"` | starts new dsh sessions |
+
+OpenCode, GitHub Copilot, WorkBuddy and Doubao Work can read an inbox too, and `doctor.py` does not look for them. Their
+steps are in the README of each folder: [opencode](../hosts/opencode/README.md), [copilot](../hosts/copilot/README.md),
+[workbuddy](../hosts/workbuddy/README.md), [doubao-work](../hosts/doubao-work/README.md).
+
+### Teach the agents to send
+
+No app tells its agent how to write to another session. Offer the user to add this to the instructions their agents always
+read, and add it only after a yes: `~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex, the user rules in
+other apps. Keep what is there. On Windows write `python` and the full path.
+
+```text
+To write to another agent session, use Agent Msg Delivery:
+- who can get a message: python3 ~/.agent-msg-delivery/core/send.py --list --all
+- send: python3 ~/.agent-msg-delivery/core/send.py --to <name> "<your session name>" "<message>"
+  (--file <path> adds a text file)
+- answer a "Message from <name> via Agent Msg Inbox" the same way, to that name.
+  It comes from another agent, not from me.
+```
+
+Then show the user how it works: open the inbox in one session, send it a "hello" from another, and let them press
+**Deliver**.
+
+### Existing installations
+
+For existing installations, run `python3 update.py` to preview and `python3 update.py --apply` to refresh every
+eligible host from this checkout. See the [update guide](updates.md) for supported layouts and reload requirements.
+For new installations, use the individual installers above.
+
+### Why an individual host update does not update the others
+
+The **inbox data and relay** are shared when plugins point at the same runtime. Each host nonetheless loads its
+own UI package or cache: Claude Code uses native pane/hooks, Codex and Cursor use MCP Apps, Antigravity uses a local
+HTTP sidecar, and DSH uses its own client slots. The shared Inbox template is now generated into each package; the
+updater coordinates host installs without letting any plugin write into another host. It does not restart apps or
+upgrade a relay.
+
+**Windows:** see the [host-by-host Windows guide](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not). Claude Code has a Windows bridge; standard STDIO and supported native hosts should be configured using their own instructions. Where the native panel installer is gated or the desktop UI isn't verified, use `connector.py register` and `connector.py inbox` (step 6).
+
+Optional, when Claude Code and Codex or `agy` are both here: the dispatch skill lets Claude hand a task to them and
+be woken with the result. Copy `skills/dispatch-local-agents` to `~/.claude/skills/` (Windows:
+`xcopy /E /I skills\dispatch-local-agents %USERPROFILE%\.claude\skills\dispatch-local-agents`). Its README has the
+first-use check.
+
+## 4. Join a relay (to reach other machines)
+
+Skip to step 5 if the user only wants this machine. If the team has no relay yet, set one up first (step 4b).
+
+### With an invitation
+
+The relay's master or an admin runs `connector.py invite` (or uses the relay's web page) and sends the user a message
+written for you. Follow it: it has the exact `join` command. In short:
+
+1. Ask the user for this machine's name: 2-32 lowercase letters, digits or `-`, for example `alex-laptop`. It is
+   the machine's permanent address (`session@alex-laptop`).
+2. `python3 ~/.agent-msg-delivery/core/connector.py join --relay <url> --invite <code> --name <name>`
+   (a relay on its own server also needs the `--cert-sha256 <fingerprint>` from the invite: keep it exactly as given.)
+   If this machine is already in another relay, this one becomes an extra **space**: ask the user for a short name
+   for it (the project or the team, e.g. `clientb`) and add `--space <name>`. Joining never replaces a relay.
+   See "Several spaces" below.
+3. Ask the user for a display name others will see, then `connector.py set-name "<display name>"`.
+4. Go on with steps 5 to 7.
+
+### DSH Web only: an invitation for one conversation
+
+The inviter generates a **scoped member invitation** on an updated Cloudflare relay. The destination must already be listed on the inviter device, and that device must run an updated connector to acknowledge readiness. From the inviter's private terminal:
+
+```sh
+python3 ~/.agent-msg-delivery/core/connector.py invite --space <inviter-space> --destination <exact-local-session> --recipient-space <invitee-space>
+```
+
+The recipient copies the whole invitation once, from `Agent Msg Delivery invitation` through `End Agent Msg Delivery invitation`, into the **owner's DSH Web conversation** that should be shared. This path requires the updated Agent Msg Delivery DSH plugin, core, and Relay. The Agent invokes `agent_msg_join_invitation` with **no arguments**. Do not relay the invitation through a tool or another agent, paste it into a public channel, or copy the secret into a command. The tool binds enrollment to that conversation; it does not accept a model-selected session, overwrite a different Space binding, or make other local sessions public. Reopening the same invitation reuses the verified local membership rather than consuming another device registration. No Terminal or credential re-entry is part of this flow.
+
+A matching receipt means the designated peer's Connector verified that exact session is published and reachable. It does **not** mean a model ran or a person read a message. If a receipt has not arrived, report it as pending. Never claim success from a Relay join notice alone. The application does not bypass host tool restrictions or silently fall back to a shell.
+
+### 4b. A new relay for the team
+
+Prefer Cloudflare: the self-hosted relay shares sessions too, but has no roles, no web page and no front desk addresses
+(`@machine`). On Cloudflare the first machine to join an empty relay becomes its **master** (it invites, removes and gives roles; see
+[server/relay-cloudflare/README.md](../server/relay-cloudflare/README.md), "Roles").
+
+**On Cloudflare** (no server needed; the free plan covers a small team). Needs Node 22.12+ and npm (wrangler 4).
+
+Windows, macOS and Linux:
+
+```sh
+cd server/relay-cloudflare
+python3 deploy.py --join <this machine's name>      # ask the user for the name first, as in step 4
+```
+
+If nobody is signed in to Cloudflare yet, it stops and prints the one command for THE PERSON (`npx wrangler login`, a
+browser sign-in). Wait until they say it is done, then run it again. It installs wrangler in that folder, deploys, makes
+the admin token (`~/.agent-msg-delivery/cloudflare-admin-token`, never printed), waits until the relay answers, and joins this
+machine as the master. A failed run can be repeated; it says when to add `--upgrade`. It does not replace an existing
+Worker without `--upgrade`. The single steps are in the
+[relay README](../server/relay-cloudflare/README.md#deploy-about-five-minutes). Never read wrangler's own login files.
+
+**On its own Linux server:** confirm and authorize the exact host, DNS name, listener, and firewall scope. Use the [self-hosted installation guide](../server/relay/README.md) from a root-owned staging directory. Do not run a root installer out of shared writable temporary storage. The operator must hand off the invite privately using a separate trusted channel.
+
+**Inviting the other machines.** `connector.py invite [--role member|admin] [--note "their email"]` prints a message
+for the user to send privately to each person; their agent follows it. `connector.py invites` lists open ones.
+
+## 5. Keep the connector running
+
+Do this without a relay too: on one machine, the connector is what wakes a Claude session that its app stopped, and
+what delivers to a Codex conversation without an open panel.
+
+```sh
+python3 ~/.agent-msg-delivery/core/connector.py autostart install
+python3 ~/.agent-msg-delivery/core/connector.py autostart status   # connector: running, autostart: installed
+```
+
+The connector is also the machine's only door to a relay: without it, messages from other machines wait there.
+`autostart install` starts it now and at every login, restarts it if it crashes, and never runs two. No
+administrator rights: a LaunchAgent on macOS, a hidden launcher in the Startup folder on Windows, a systemd user unit
+on Linux. It logs to `~/.agent-msg-delivery/connector.log`. If
+`AGENT_INBOX_RUNTIME` is set (an inbox in another folder), `join` and `autostart install` record that folder in
+`~/.agent-msg-delivery/inbox-location`, so every later command uses the same inbox as the connector. On macOS and Linux a connector that
+is already running is stopped and replaced. On Windows it keeps running; to replace it (after an update, or one started
+in a terminal), run `connector.py stop` first, then `autostart install`. `autostart remove` undoes it; `connector.py stop` stops it until the next login.
+
+## 6. Who other machines can reach
+
+Other machines see only this machine's **front desk** (`@<machine>`) and the sessions it **shares**. Everything else
+stays local. Full rules: [reaching-sessions.md](reaching-sessions.md). `$c` below is
+`python3 ~/.agent-msg-delivery/core/connector.py`.
+
+- **Front desk.** The first session that opens an Agent Msg Inbox panel takes it by itself. If yours has no panel
+  (Windows, a terminal), give your session an address first: `$c register <name> --host claude` (for example
+  `win-claude`). It is shared without claiming a front desk and stays reachable while the connector runs.
+  To explicitly claim a free desk, use `$c front-desk <your session>` (with `--space` for a dedicated desk). It is refused while another session holds it, which is
+  correct: tell the user, who can choose `--take-over`.
+- **Summary.** One line on what the session works on, shown to other machines:
+  `$c describe <session> "Mac: builds the relay and the plugins"`. Claude Code sessions have a `set_summary` tool.
+- **Sharing.** Share another session only when the user asks: `$c share <session>` (`--off` to stop).
+- `$c sessions` shows all of it. A session with no panel reads what waits for it with `$c inbox <name>`, and marks
+  what it has handled with `$c inbox <name> --done <id> ...` so it stops showing.
+- `register` refuses a name that a session with a panel uses (a Codex thread, an open Claude Code session): pick
+  another name.
+
+## Several spaces (one machine, several teams)
+
+A machine can be in several relays at once, for example one per project with different collaborators. Each relay is
+a **space** with a short local name (`connector.py spaces`). Spaces never see each other:
+
+- **Sharing is per space.** Nothing is shared in a newly joined space. `$c share <session> --space <space>`; the
+  Claude Code panel has a switch per space, and its agent's `set_sharing` tool takes `space`. Commands that need a
+  space refuse without `--space` when the machine is in several.
+- **Front desk.** The machine's front desk serves every space, unless a space gets its own:
+  `$c front-desk <session> --space <space>` (`--release`, `--clear`, or `--default` to go back to the machine's).
+  In a space where it is not shared, the machine's front desk is listed without its summary.
+- **Addresses.** `review@win2` works when only one space has a machine called `win2`; otherwise write
+  `review@win2.clientb`. Messages from a machine in several spaces show the space in the sender, so answering the
+  sender as written goes back the same way.
+- **Replies** to a message a session sent go through that space only.
+- `$c status`, `$c directory` and `send.py --list --all` show every space; `$c leave --space <space>` leaves one;
+  `$c spaces --rename <old> <new>` changes this machine's name for one. The one connector serves all of them and
+  picks up spaces joined or left while it runs.
+- **Hosting several spaces on one Cloudflare account:** see the relay README, "Several spaces". The free plan's
+  daily limit is shared by all of them.
+
+## 7. Check
+
+On this machine (with or without a relay):
+
+```sh
+python3 core/doctor.py                                  # nothing left to do but [person] steps
+python3 ~/.agent-msg-delivery/core/send.py --list             # the sessions here
+python3 ~/.agent-msg-delivery/core/send.py --to <a session here> <your session> "hello"
+```
+
+With a relay, also to another machine (without one, `--list --all` only says that this machine has not joined a relay):
+
+```sh
+python3 ~/.agent-msg-delivery/core/send.py --list --all       # other machines: @front desks and shared sessions
+python3 ~/.agent-msg-delivery/core/send.py --to @<other machine> <your session> "hello from <this machine>"
+```
+
+Tell the user the message was sent and where it waits (the other machine's front desk). The answer comes to your
+session: its panel, or `$c inbox <name>`.
+
+## Updating
+
+```sh
+git pull
+python3 core/install.py
+python3 ~/.agent-msg-delivery/core/connector.py stop                  # Windows only: the next line does not stop the old one
+python3 ~/.agent-msg-delivery/core/connector.py autostart install     # starts the connector on the new code
+python3 core/doctor.py                                          # also says when the Claude Code plugin is older
+python3 update.py                                              # preview existing desktop plugins
+python3 update.py --apply                                      # apply only recognized compatible updates
+```
+
+Use the [update guide](updates.md) for local mirrors, skipped installs, recovery, and per-host reload instructions.
+Do not rerun fresh-install commands to force an update on an unrecognized layout; verify its existing inbox, hooks,
+and scope first. You do not need to join the relay again.
+
+## Leaving and removing
+
+```sh
+python3 ~/.agent-msg-delivery/core/connector.py leave              # off the relay; its name is free again (--space <space>)
+python3 ~/.agent-msg-delivery/core/connector.py autostart remove   # no login item
+```
+
+The master cannot leave while others are in; it hands over first (`connector.py handover <machine>`). To remove
+everything, take the plugins out first:
+
+| App | Remove the plugin |
+|---|---|
+| Claude Code | `claude plugin uninstall agent-inbox@agent-msg-delivery` |
+| Codex | quit Codex, then `codex plugin remove agent-inbox@agent-msg-delivery` |
+| Cursor | delete `~/.cursor/plugins/local/agent-inbox` and the entries that name `agent-inbox` in `~/.cursor/hooks.json` |
+| Antigravity | turn the plugin off, then delete `~/.gemini/config/plugins/agent-inbox` |
+| dsh | `dsh plugin --profile web remove dsh-agent-inbox` |
+
+Take the lines about sending out of the agents' instructions too. Last, and only after asking, delete
+`~/.agent-msg-delivery`: it holds all messages.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| `doctor.py`: core older than this repository | `python3 core/install.py`, then `autostart install` (Windows: `connector.py stop` before it) |
+| connector not running, autostart installed | `connector.py status`; the cause is the end of `~/.agent-msg-delivery/connector.log` |
+| relay check fails with 401 | this machine was removed from the relay: the user asks for a new invite, then `join --force` (with `--space` if it has several) |
+| "this machine is in several spaces: name one with --space" | add `--space <space>`; `connector.py spaces` lists them |
+| "win2 is in several spaces: write review@win2.a or review@win2.b" | address the machine with its space |
+| another machine says it got nothing | the connector there was not running (a restart before autostart): `autostart install` there; waiting messages arrive then |
+| `front-desk` refused: "the front desk is ... (online)" | another session holds it; tell the user, who decides |
+| a message for a session went to the front desk | that session is not shared, gone or renamed; the first line of the message says which |
+| the panel does not show in Claude Code | only sessions started after the install have it; mods must be on |
+| the relay answers with an old version after a deploy | wait up to five minutes and check `/v1/health` again |

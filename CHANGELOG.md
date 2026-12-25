@@ -1,0 +1,30 @@
+# Changelog
+
+The project has one version for its releases. The core, each plugin and each relay also have their own, because they are
+updated one by one; `update.py` and `doctor.py` compare those.
+
+## 0.1.0 (first public release)
+
+Messages between agent sessions, on one machine or across machines.
+
+- **Inbox:** a message waits in the panel of the session it is for, until the user delivers it or Auto lets it in. Files
+  can be attached. A delivery whose result is unknown is not simply sent again.
+- **Apps:** Claude Code, Codex, Cursor, Antigravity and DeepSeek Harness on macOS and Windows. Experimental: OpenCode,
+  GitHub Copilot, Doubao Work and WorkBuddy.
+- **Connector:** runs from login, reaches the relays, and wakes a session that its app stopped.
+- **Relays:** Cloudflare Workers (web page, roles, front desks, sharing per session) or one Python file on your own Linux
+  server. One machine can be in several relays at once.
+- **Setup:** `doctor.py` says what is missing and who can fix it, so an agent can do the setup.
+- **Dispatch skill:** Claude Code hands a task to `codex exec` or `agy -p` and is woken with the result.
+
+| Part | Version |
+|---|---|
+| Relay on Cloudflare | 0.7.3 |
+| Relay on your own server | 0.2.1 |
+| Claude Code plugin | 0.10.1 |
+| Codex plugin | 0.7.1 |
+| Cursor plugin | 0.4.2 |
+| DeepSeek Harness plugin | 0.2.3 |
+
+Known gaps: no end-to-end encryption, and no roles or web page on the self-hosted relay
+([roadmap](docs/roadmap.md)).
