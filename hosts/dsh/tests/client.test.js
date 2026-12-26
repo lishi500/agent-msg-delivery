@@ -401,3 +401,17 @@ test('stop clears interval and suppresses late responses, actions, notifications
   assert.equal((await h.inbox.action({ action: 'auto-on' })).ok, false)
   unsubscribe()
 })
+
+test('a failed read warns, and the warning goes away when the inbox reads again; a failed action stays', async t => {
+  const h = harness(t), notice = () => h.inbox.getSnapshot().notice
+  await ready(h)
+  await h.tick(); h.next('snapshot').fail(new Error('bridge down')); await settle()
+  assert.equal(notice().title, 'Inbox unavailable')
+  await h.tick(); h.next('snapshot').respond({ ok: true, snap: snapshot() }); await settle()
+  assert.equal(notice(), undefined)
+  assert.equal(h.inbox.getSnapshot().problems.length, 1, 'the list of problems keeps it')
+  const refusal = h.inbox.action({ action: 'restore', id: 'x' })
+  h.next('action').respond({ ok: false, refused: 'not allowed' }); await refusal; await settle()
+  h.next('snapshot').respond({ ok: true, snap: snapshot() }); await settle()
+  assert.equal(notice().title, 'Action failed')
+})

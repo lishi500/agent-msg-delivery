@@ -478,12 +478,14 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
   const barRuns = () => !SIDE || !!(snap && snap.views && (snap.views.panel || snap.views.listener));
 
   const ok = text => { notice = {tone: 'ok', text, at: Date.now()}; draw(true); };
-  const fail = (kind, title, detail) => {
+  // failedRead ('inbox' or 'team'): this warning goes away when that read works again; others stay until dismissed.
+  const readWorks = what => { if (notice && notice.failedRead === what) { notice = null; lastJson = ''; } };
+  const fail = (kind, title, detail, failedRead) => {
     const last = problems[0];
     if (last && last.title === title && last.detail === detail) { last.count++; last.at = Date.now(); }
     else problems.unshift({kind, title, detail: String(detail), at: Date.now(), count: 1});
     problems = problems.slice(0, 30);
-    notice = {tone: 'bad', title, detail: String(detail)};
+    notice = {tone: 'bad', title, detail: String(detail), failedRead};
     draw(true);
   };
   const act = async (kind, failTitle, fn, success) => {
@@ -814,7 +816,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
           h('span', {class: 'cap dim'}, new Date(p.at).toLocaleTimeString() + (p.count > 1 ? ' · ×' + p.count : ''))),
         h('div', {class: 'cap mono dim'}, short(p.detail, 400))))) : h('div', {class: 'dim'}, 'No problems so far.'),
         problems.length ? btn('Clear', () => { problems = []; draw(true); }, 'plain dim') : null),
-      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.2 · checks for messages every 3 seconds'),
+      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.3 · checks for messages every 3 seconds'),
         views.map(sv => h('div', {class: 'trunc'}, (multi() ? 'Space ' + sv.space + ': ' : 'Relay: ') + sv.relay + ' · as ' + sv.device + ' (' + ((sv.me && sv.me.role) || '?') + ')')),
         views.length ? null : h('div', {}, 'Not on a relay: messages only between sessions on this machine.'))));
   };
@@ -874,6 +876,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
       if (SIDE) setTheme(snap.theme);
       window.__agentInbox.session = snap.session;
       if (down) { down = null; lastJson = ''; }
+      readWorks('inbox');
       const json = JSON.stringify([snap, notice && notice.tone === 'ok' && Date.now() - notice.at > 6000]);
       if (json !== lastJson) { lastJson = json; draw(false); }
       runQueue();
@@ -881,7 +884,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
       if (!isCurrent(epoch) || request !== loadSerial) return;
       down = down ? Object.assign(down, {fails: down.fails + 1, detail: error.message}) : {fails: 1, detail: error.message, since: Date.now()};
       if (!snap) document.getElementById('app').replaceChildren(h('div', {class:'warn'}, 'Cannot load inbox: ' + error.message));
-      if (down.fails === 2) fail('inbox', "Can't read the inbox", error.message);
+      if (down.fails === 2) fail('inbox', "Can't read the inbox", error.message, 'inbox');
       draw(false);
     }
   };
@@ -893,7 +896,8 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
       const result = await callTool('inbox_team', {}, epoch);
       if (!isCurrent(epoch) || request !== teamSerial) return;
       team = result.team;
-    } catch (error) { if (!isCurrent(epoch) || request !== teamSerial) return; fail('relay', "Couldn't read the team", error.message); }
+      readWorks('team');
+    } catch (error) { if (!isCurrent(epoch) || request !== teamSerial) return; fail('relay', "Couldn't read the team", error.message, 'team'); }
     draw(false);
   };
 
@@ -930,7 +934,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
     return;
   }
   rpc('ui/initialize', {
-    appInfo: {name: 'agent-inbox', version: '0.4.2'},
+    appInfo: {name: 'agent-inbox', version: '0.4.3'},
     appCapabilities: {availableDisplayModes: ['inline']},
     protocolVersion: '2026-01-26'
   }).then(result => {

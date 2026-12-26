@@ -1,6 +1,6 @@
 {
   "name": "agent-inbox",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Open the inbox beside a Codex thread or pin an all-sessions overview in the sidebar. Includes Waiting, Recent, Team and per-space settings.",
   "mcpServers": "./.mcp.json",
   "author": {

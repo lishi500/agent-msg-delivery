@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-inbox",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Agent Msg Inbox for DeepSeek Harness: Inbox, Team and Settings, with per-space sharing, front desks and relay management. Messages enter a session only with Deliver or explicitly enabled Auto.",
   "keywords": [
     "dsh-plugin",

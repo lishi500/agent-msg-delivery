@@ -523,11 +523,13 @@ window.__ModuleLoader__.load({
       let state = {sessionId:undefined,snap:undefined,team:undefined,tab:'inbox',problems:[],notice:undefined,pending:0,modePending:0,manualPending:0}
       const listeners = new Set(), inFlight = new Set()
       const emit = patch => { if (!stopped) {state = {...state,...patch}; listeners.forEach(fn => fn())} }
-      const report = (title,detail) => {
+      // A warning about a failed read goes away when that read works again; others stay until dismissed.
+      const withoutWarning = title => state.notice?.failedRead === title ? {notice:undefined} : {}
+      const report = (title,detail,failedRead) => {
         const problems = [...state.problems], prev = problems[0]
         if (prev && prev.title === title && prev.detail === detail) problems[0] = {...prev,count:prev.count+1,at:Date.now()}
         else problems.unshift({title,detail,count:1,at:Date.now()})
-        emit({notice:{bad:true,title,detail},problems:problems.slice(0,30)})
+        emit({notice:{bad:true,title,detail,failedRead:failedRead ? title : undefined},problems:problems.slice(0,30)})
       }
       const refreshTeam = async () => {
         if (!sid || stopped) return
@@ -537,8 +539,8 @@ window.__ModuleLoader__.load({
           const r = await request(BASE + '/team?session=' + encodeURIComponent(session))
           if (g !== generation || revision !== teamRevision || stopped) return
           if (!r.ok) throw new Error(why(r))
-          emit({team:r.team,teamError:undefined,teamAt:Date.now()})
-        } catch (e) {if (g === generation && revision === teamRevision && !stopped) {emit({teamError:String(e),teamAt:Date.now()});report('Team unavailable',String(e))}}
+          emit({team:r.team,teamError:undefined,teamAt:Date.now(),...withoutWarning('Team unavailable')})
+        } catch (e) {if (g === generation && revision === teamRevision && !stopped) {emit({teamError:String(e),teamAt:Date.now()});report('Team unavailable',String(e),true)}}
         finally {if (teamToken === g) {teamToken = undefined;if (g === generation) {emit({teamLoading:false});if (teamQueued) {teamQueued = false;void refreshTeam()}}}}
       }
       const poll = async () => {
@@ -549,12 +551,12 @@ window.__ModuleLoader__.load({
           const r = await request(BASE + '/snapshot?session=' + encodeURIComponent(session))
           if (g !== generation || stopped || revision !== modeRevision) return
           if (!r.ok) throw new Error(why(r))
-          emit({snap:r.snap,error:undefined})
+          emit({snap:r.snap,error:undefined,...withoutWarning('Inbox unavailable')})
           if (modeCurrent() && r.snap.auto?.state === 'active') {
             const due = r.snap.messages.filter(m => m.status === 'pending' && !m.noAuto && m.seq > r.snap.auto.cutoff).sort((a,b) => a.seq-b.seq)
             for (const m of due) {if (!modeCurrent()) break;await deliver(m,'auto',r.snap.auto.epoch)}
           }
-        } catch (e) {if (g === generation && !stopped) {emit({error:String(e)});report('Inbox unavailable',String(e))}}
+        } catch (e) {if (g === generation && !stopped) {emit({error:String(e)});report('Inbox unavailable',String(e),true)}}
         finally {if (pollToken === g) pollToken = undefined}
       }
       const action = async (body,success) => {
@@ -707,7 +709,7 @@ window.__ModuleLoader__.load({
             h(Button,{primary:on,disabled:disabled || state.teamLoading || !!state.teamError,'aria-pressed':on,onClick:() => !on && inbox.action({action:'share',on:true,space:s.space},'Saved.')},t('Shared')),h('span',{className:'dai-muted'},t(reachLabel(v))))}),h('div',{className:'dai-muted'},t('Each space sees only sessions shared in it. Change the front desk in Team.'))) : null)),
         spaces.length ? h(Section,{title:t('This machine')},spaces.map(s => h(Field,{key:s.space,title:t('Display name')+' · '+s.space,value:s.me?.displayName,disabled:disabled || state.teamLoading || !!s.relayError || !!state.teamError,machineName:true,help:t('Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.'),save:name => inbox.action({action:'set-name',name,space:s.space},'Saved.')}))) : null,
         h(Section,{title:t('Problems')+' · '+state.problems.length,right:state.problems.length ? h(Button,{onClick:inbox.clearProblems},t('Clear')) : null},state.problems.length ? state.problems.map((p,i) => h('div',{key:i,className:'dai-card'},h('div',{className:'dai-row'},h('b',null,t(p.title)),h('span',{className:'dai-muted'},new Date(p.at).toLocaleTimeString()+(p.count > 1 ? ' · ×'+p.count : ''))),h('div',{className:'dai-muted'},t(p.detail)))) : h('div',{className:'dai-muted'},t('No problems so far.'))),
-        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.4 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
+        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.5 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
     }
     function Pane({inbox}) {
       const t = useText(),state = useInbox(inbox),[picked,setPicked] = React.useState(undefined)

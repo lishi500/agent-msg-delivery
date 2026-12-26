@@ -201,3 +201,15 @@ test('With a page beside the chat only a bar stays in it; it delivers and passes
   assert.ok(calls.filter(call => call.name === 'inbox_list').every(call => call.args.theme === 'dark'));
   assert.equal(calls.filter(call => call.name === 'ui/message').length, 1);
 });
+
+test('A failed read warns, and the warning goes away when the inbox reads again', async () => {
+  let down = false;
+  const ui = await launch('cursor', [message({}, 'pending', 1)], {
+    fetchResult: name => down && name === 'inbox_list' ? {isError:true, content:[{text:'bridge down'}]} : undefined});
+  const poll = async () => { for (const fn of ui.intervals) fn(); await ui.settle(); };
+  down = true; await poll(); await poll();
+  assert.match(ui.root.textContent, /Can't read the inbox/);
+  down = false; await poll();
+  assert.doesNotMatch(ui.root.textContent, /Can't read the inbox/);
+  assert.match(ui.root.textContent, /note/);
+});

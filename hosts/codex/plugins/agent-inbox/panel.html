@@ -18,8 +18,16 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   const pending = new Map();
   const rpc = (method, params) => new Promise((resolve, reject) => {
     const id = nextId++;
-    const timer = setTimeout(() => {pending.delete(id);reject(new Error('Host request timed out; its outcome may be unknown.'));}, 50000);
-    pending.set(id, {resolve, reject, timer});
+    const waiter = {resolve, reject}, started = Date.now();
+    let paused = false;
+    const expire = () => {
+      // A page that was paused (locked screen, window in the background) wakes with this timer already due,
+      // while the answer may still be waiting to be read. Give it one more moment before calling it lost.
+      if (!paused && Date.now() - started > 55000) {paused = true;waiter.timer = setTimeout(expire, 5000);return;}
+      pending.delete(id);reject(new Error('Host request timed out; its outcome may be unknown.'));
+    };
+    waiter.timer = setTimeout(expire, 50000);
+    pending.set(id, waiter);
     window.parent.postMessage({jsonrpc:'2.0', id, method, params}, '*');
   });
   const notify = (method, params) => window.parent.postMessage({jsonrpc:'2.0', method, params:params || {}}, '*');
@@ -437,7 +445,14 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   const problems = [];
   window.__agentInbox = {};
   const setStatus = text => {document.getElementById('status').textContent = text;};
-  const feedback = (text, bad = false) => {
+  // A warning about a failed read ('inbox' or 'team') goes away when that read works again; others stay until dismissed.
+  let readWarning = null;
+  const clearReadWarning = kind => {
+    if (readWarning !== kind) return;
+    const box = document.getElementById('notice');box.textContent = '';box.className = '';readWarning = null;
+  };
+  const feedback = (text, bad = false, failedRead = null) => {
+    readWarning = failedRead;
     const box = document.getElementById('notice');box.textContent = '';
     box.className = 'bar' + (bad ? ' warn' : '');box.setAttribute('role',bad ? 'alert' : 'status');
     box.append(el('div',{textContent:(bad ? '⚠ ' : '✓ ')+text}),button('Dismiss',() => {box.textContent='';box.className='';}));
@@ -472,8 +487,8 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
     if (globalMode || !identityReady) return;
     if (teamLoading) {teamQueued=true;return;}
     const g=generation,revision=teamRevision;teamLoading=true;render();
-    try {const r=await callTool('inbox_team',{});if (g !== generation || revision !== teamRevision) return;team=r.team;teamError=null;teamAt=Date.now();}
-    catch (e) {if (g === generation && revision === teamRevision) {teamError=e.message;teamAt=Date.now();feedback('Team unavailable: '+e.message,true);}}
+    try {const r=await callTool('inbox_team',{});if (g !== generation || revision !== teamRevision) return;team=r.team;teamError=null;teamAt=Date.now();clearReadWarning('team');}
+    catch (e) {if (g === generation && revision === teamRevision) {teamError=e.message;teamAt=Date.now();feedback('Team unavailable: '+e.message,true,'team');}}
     finally {if (g === generation) {teamLoading=false;render();if (teamQueued) {teamQueued=false;void refreshTeam();}}}
   };
   const action = async (name,args,success) => {
@@ -746,14 +761,14 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
       if (globalMode) {const view=await callTool('inbox_overview',{});if (g !== generation) return;overview=view;}
       else await freshThread(g,true);
       if (g !== generation) return;
-      readError=null;
+      readError=null;clearReadWarning('inbox');
       const key=viewKey(globalMode ? [overview,(overview?.sessions || []).map(s=>waitingLabel(s.pending,s.oldestPendingAt))] : [snap,threadBacklog(snap)]);
       if (hadReadError || key !== lastView) {lastView=key;render();}
       setStatus('Updated '+new Date().toLocaleTimeString());if (!globalMode) void runQueue();
     } catch (e) {
       if (g !== generation) return;
       if (/No Codex session id/.test(e.message)) {readOk=false;identityReady=false;readError=e.message;feedback('This panel cannot identify a conversation. Reopen Agent Msg Inbox inside a conversation, or use the app-wide sidebar entry for a read-only overview.',true);setStatus('No conversation identity · delivery disabled');render();}
-      else {readOk=false;readError=e.message;feedback('Inbox unavailable: '+e.message+'. Delivery is disabled until a successful read.',true);render();setStatus('Read failed · retrying every 3 seconds');}
+      else {readOk=false;readError=e.message;feedback('Inbox unavailable: '+e.message+'. Delivery is disabled until a successful read.',true,'inbox');render();setStatus('Read failed · retrying every 3 seconds');}
     } finally {loading=false;if (loadQueued) {loadQueued=false;void load();}}
   };
   window.addEventListener('message',event => {

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 const html = readFileSync(new URL('../plugins/agent-inbox/panel.html', import.meta.url), 'utf8');
 const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function fixture(mode, toolResult, { hostContext = {}, hostCapabilities = {message:{text:{}}}, messageResult = {} } = {}) {
+function fixture(mode, toolResult, { hostContext = {}, hostCapabilities = {message:{text:{}}}, messageResult = {}, clock } = {}) {
   let listener;
   class Element {
     children = [];
@@ -48,7 +48,7 @@ function fixture(mode, toolResult, { hostContext = {}, hostCapabilities = {messa
   const realSetTimeout = setTimeout;
   runInNewContext(js.replace("/* AGENT_INBOX_SURFACE */ 'unknown'", JSON.stringify(mode)), {
     window, document, console, URL, TextEncoder, navigator:{}, setInterval:fn => timers.push(fn), clearInterval:() => {},
-    setTimeout:(fn, delay) => realSetTimeout(fn, delay).unref(), clearTimeout,
+    setTimeout:(fn, delay) => realSetTimeout(fn, delay).unref(), clearTimeout, ...clock,
   });
   return {calls, nodes, timers, hide:()=>{document.visibilityState='hidden';lifecycle.get('visibilitychange')?.();},
     show:()=>{document.visibilityState='visible';lifecycle.get('visibilitychange')?.();}, close:()=>lifecycle.get('pagehide')?.(),
@@ -375,4 +375,52 @@ test('thread resource does not infer global mode from a fullscreen host context'
   assert.equal(toolNames(f.calls)[0], 'inbox_list');
   assert.ok(!toolNames(f.calls).includes('inbox_overview'));
   assert.ok(!f.calls.some(call => call.method === 'ui/message'));
+});
+
+test('a failed read warns, and the warning goes away when the inbox reads again; a failed action stays', async () => {
+  let down = false;
+  const f = fixture('thread', name => {
+    if (down) return {isError:true,content:[{text:name+' is down'}]};
+    if (name === 'inbox_team') return {structuredContent:{team:{joined:false,spaces:[],local:[]}}};
+    if (name === 'inbox_dismiss') return {structuredContent:{ok:false,refused:'not allowed'}};
+    return snapshot();
+  });
+  const notice = f.nodes.get('notice');
+  await f.tick();
+  down = true;f.timers[0]();await f.tick();
+  assert.match(notice.textContent, /Inbox unavailable: inbox_list is down/);
+  down = false;f.timers[0]();await f.tick();
+  assert.equal(notice.textContent, '');
+  assert.equal(notice.className, '');
+  assert.match(f.nodes.get('content').textContent, /Review this/);
+  down = true;button(f.nodes.get('content'), 'Team').onclick();await f.tick();
+  assert.match(notice.textContent, /Team unavailable/);
+  down = false;f.timers[0]();await f.tick();
+  assert.match(notice.textContent, /Team unavailable/, 'reading the inbox says nothing about the team');
+  button(f.nodes.get('content'), 'Refresh').onclick();await f.tick();
+  assert.equal(notice.textContent, '');
+  elements(f.nodes.get('content'), n => n.onclick && /^Inbox/.test(n.textContent))[0].onclick();await f.tick();
+  button(f.nodes.get('content'), 'Ignore').onclick();await f.tick();
+  assert.match(notice.textContent, /Action failed: not allowed/);
+  f.timers[0]();await f.tick();
+  assert.match(notice.textContent, /Action failed: not allowed/);
+});
+
+test('a page that was paused past the deadline still takes the answer that waited for it', async () => {
+  let now = 0, answer, slow = false;
+  const due = [], cancelled = new Set();
+  const f = fixture('thread', () => slow ? new Promise(resolve => {answer=() => resolve(snapshot());}) : snapshot(), {clock:{
+    Date:class extends Date {static now() {return now;}},
+    setTimeout:(fn, delay) => due.push({fn,delay}), clearTimeout:id => cancelled.add(id),
+  }});
+  const live = () => due.filter((_, i) => !cancelled.has(i + 1));
+  await f.tick();
+  slow = true;f.timers[0]();await f.tick();
+  now += 600000;live().at(-1).fn();await f.tick();  // woke up ten minutes later: the timer runs first
+  assert.equal(f.nodes.get('notice').textContent, '');
+  answer();await f.tick();
+  assert.equal(f.nodes.get('notice').textContent, '');
+  f.timers[0]();await f.tick();
+  now += 50000;live().at(-1).fn();await f.tick();  // awake all along and no answer: that is a real failure
+  assert.match(f.nodes.get('notice').textContent, /Host request timed out/);
 });

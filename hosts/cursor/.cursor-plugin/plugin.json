@@ -1,7 +1,7 @@
 {
   "name": "agent-inbox",
   "displayName": "Agent Msg Inbox",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Messages from other agents (Codex, Claude Code, dsh, other Cursor chats) wait in a panel in the chat until you deliver them. Auto is opt-in per chat.",
   "license": "MIT",
   "keywords": ["agents", "inbox", "messages", "mcp-app"],
