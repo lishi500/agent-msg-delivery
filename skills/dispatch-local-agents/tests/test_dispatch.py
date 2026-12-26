@@ -273,6 +273,17 @@ raise SystemExit(main(sys.argv[2:]))
         out = self.run_tool('result', '--task', 'a2', '--cwd', str(self.work))
         self.assertIn('agy says: hello', out.stdout)
 
+    def test_an_answer_the_console_cannot_encode_is_still_printed(self):
+        """2026-12-26: a Chinese answer ended the run with UnicodeEncodeError and exit code 1 on Windows."""
+        task = self.work / '.dispatch' / 'zh'
+        task.mkdir(parents=True)
+        (task / 'status.json').write_text('{"task": "zh", "to": "agy", "state": "done"}')
+        (task / 'result.md').write_text('写好了', encoding='utf-8')
+        out = subprocess.run([sys.executable, str(TOOL), 'result', '--task', 'zh', '--cwd', str(self.work)],
+                             capture_output=True, env=dict(self.env, PYTHONIOENCODING='cp1252', PYTHONUTF8='0'), timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn('写好了', out.stdout.decode('utf-8'))
+
     def test_missing_cli_is_a_clear_error(self):
         env = dict(self.env, PATH='/usr/bin:/bin')
         out = self.run_tool('run', '--to', 'agy', '--task', 'n', '--cwd', str(self.work), '--prompt', 'x', env=env)

@@ -478,6 +478,9 @@ def check(opts):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # a Windows pipe may be cp1252: a Chinese answer must not end in an error
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
     r = sub.add_parser('run', help='run one task and wait for it')
