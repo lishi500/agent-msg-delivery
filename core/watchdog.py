@@ -193,6 +193,8 @@ def find_stuck(store, now, after):
         out.append({'threadId': thread, 'name': s.get('name'), 'host': s.get('host') or 'unknown',
                     'consumer': view['consumer'], 'reason': view['reason'], 'lastPollAt': view['lastPollAt'],
                     'askedAt': view.get('askedAt'),
+                    'tookAt': max([m['hostTookAt'] for m in msgs if m.get('to') == thread
+                                   and isinstance(m.get('hostTookAt'), (int, float))], default=0),
                     'link': link, 'pending': len(waiting), 'oldestAt': oldest,
                     'messageIds': [m['id'] for m in sorted(waiting, key=lambda m: m.get('seq') or 0)]})
     out.sort(key=lambda r: r['oldestAt'])
@@ -652,7 +654,9 @@ def check(store, args, state, now, out=print):
         out('  -> %s' % r['action'])
         alarm_after = getattr(args, 'alarm_after', None) or 0
         dark = bool(r.get('desk'))      # no other session did it, so the front desk is told without waiting longer
-        due = dark or now - r['oldestAt'] >= alarm_after
+        # Codex takes one message per turn, so the others wait as long as that turn runs. When it has just taken one,
+        # delivery works: count from then (2026-12-26: a false alarm in the seconds before the next one was queued).
+        due = dark or now - max(r['oldestAt'], r.get('tookAt') or 0) >= alarm_after
         if due and args.wake and r['host'] == 'claude' and r['link']:
             # A wake usually brings it back within seconds (2026-12-20: two sessions, both working, their
             # heartbeat had lapsed). Alarm only when it has stayed stuck, through the wakes, for alarm_after.

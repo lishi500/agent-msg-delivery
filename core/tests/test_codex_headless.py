@@ -206,6 +206,26 @@ class HeadlessTests(unittest.TestCase):
             self.assertEqual(self.msg(ids[n])['status'], 'submitted')
             self.assertEqual(len(FakeServer.queues[THREAD]), 1)
 
+    def test_messages_that_waited_for_a_long_turn_raise_no_alarm_once_codex_took_the_one_before(self):
+        """2026-12-26: a turn of 27 minutes ended, and in the seconds before the next message was queued the front desk
+        was told that nothing polls the conversation."""
+        first = self.store.add('peer', 'one', to='cx')['id']
+        self.tick()
+        self.store.add('peer', 'two', to='cx')
+        self.store.snapshot('desk-thread-0001', host='codex')
+        self.store.rename('desk-thread-0001', 'desk')
+        args = type('A', (), dict(after=3, wake=True, cooldown=120, max_wakes=1, alarm_to='desk', alarm_after=180))()
+        ended = time.time() + 27 * 60
+        self.assertTrue(self.store.host_took(first, now=ended))
+
+        def alarms(now):
+            lines = []
+            watchdog.check(self.store, args, {}, now, out=lines.append)
+            self.assertTrue(any('the connector queues it' in line for line in lines), lines)
+            return sum('alarm sent' in line for line in lines)
+        self.assertEqual(alarms(ended + 5), 0)
+        self.assertEqual(alarms(ended + 200), 1, 'and still not queued after three minutes: that is a fault')
+
     def test_a_queued_item_is_followed_after_a_restart(self):
         first, second = (self.store.add('peer', t, to='cx')['id'] for t in ('one', 'two'))
         self.tick()
