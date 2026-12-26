@@ -88,7 +88,8 @@ recorded again without submitting the message again.
 ## Commands
 
     python3 ~/.agent-msg-delivery/core/connector.py sessions                      # who can reach what, summaries, front desk
-    python3 ~/.agent-msg-delivery/core/connector.py register <name> [--host claude]   # an address for a session with no panel
+    python3 ~/.agent-msg-delivery/core/connector.py bind <name> --space <space>       # give the conversation this runs in (Claude Code, Codex) a name: messages enter it
+    python3 ~/.agent-msg-delivery/core/connector.py register <name> [--host claude]   # an address for a session with no panel: messages only wait there
     python3 ~/.agent-msg-delivery/core/connector.py inbox <name> [--done <id> ...]   # what waits for it; --done: handled
     python3 ~/.agent-msg-delivery/core/connector.py share <session> [--off]
     python3 ~/.agent-msg-delivery/core/connector.py describe <session> "what it works on"

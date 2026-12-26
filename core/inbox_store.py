@@ -698,6 +698,16 @@ class Store:
             s['repliesIn'] = {first: s['repliesUntil']} if s.get('repliesUntil') else {}
         self._legacy(state, s)
 
+    def _share(self, state, s, space):
+        """Share the session in `space` too (None: this machine has no space yet)."""
+        self._freeze(state, s)
+        if space is None:
+            s['shared'] = True
+            return
+        if space not in s['sharedIn']:
+            s['sharedIn'].append(space)
+        self._legacy(state, s)
+
     def _legacy(self, state, s):
         """Keep the one-relay keys in step with the first space (for older code reading this state)."""
         spaces = self._spaces(state)
@@ -1275,16 +1285,11 @@ class Store:
                 thread_id = existing
             new = thread_id not in state['sessions']
             s = self._register(state, thread_id, now, host=host or ('cli' if new else None))
+            if new:  # before the name: a chosen name would share it in the first space too
+                self._freeze(state, s)
             s['name'] = name
             if not s.get('owned'):  # registered on purpose to be reached (in `space`); later, share --off is kept
-                sp = self._space(state, space)
-                if sp is None:
-                    s['shared'] = True
-                else:
-                    self._freeze(state, s)
-                    if sp not in s['sharedIn']:
-                        s['sharedIn'].append(sp)
-                    self._legacy(state, s)
+                self._share(state, s, self._space(state, space))
             s['owned'] = True
             if claim_default:
                 self._auto_desk(state, thread_id, name, now)
@@ -2284,18 +2289,13 @@ class Store:
                         self._set_space_desk(state, desk_space, thread_id, 'cli', now)
                 out['deskFrom'] = desks
             s = state['sessions'][thread_id]
+            self._freeze(state, s)  # before the name: a chosen name would share it in the first space too
             s['name'] = name
             if old is not None and old != thread_id:
                 out['moved'] = self._move_pending(msgs, state, old, thread_id)
             if share:
                 s['sharedBy'], s['sharedAt'] = 'cli', now
-                if sp is None:
-                    s['shared'] = True
-                else:
-                    self._freeze(state, s)
-                    if sp not in s['sharedIn']:
-                        s['sharedIn'].append(sp)
-                    self._legacy(state, s)
+                self._share(state, s, sp)
             if auto:
                 epoch = state.setdefault('autoEpoch', {}).get(thread_id, 0) + 1
                 state['autoEpoch'][thread_id] = epoch

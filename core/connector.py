@@ -757,6 +757,22 @@ VISIBILITY = {'front': 'front desk', 'shared': 'shared', 'reply': 'replies only'
 DESK_SOURCE = {'space': 'its own', 'none': 'none in this space', 'default': 'the machine\'s front desk'}
 
 
+def bind_hint(store, name):
+    """Say so when the agent of a Claude Code or Codex conversation uses an address that is not its conversation: messages
+    to such an address wait until somebody reads them, and nothing brings them into the conversation."""
+    thread, app = next(((os.environ[var], app) for var, app in (('CLAUDE_CODE_SESSION_ID', 'Claude Code'),
+                                                                ('CODEX_THREAD_ID', 'Codex')) if os.environ.get(var)), (None, None))
+    t = store.find(name)
+    if not thread or not (t or '').startswith('cli-'):
+        return
+    reach = next((s.get('reach') or {} for s in store.sessions() if s['threadId'] == t), {})
+    shared = [sp for sp, how in reach.items() if how == 'shared']
+    print('NOTE: %s is only an address. Its messages do not enter this %s conversation by themselves; you would have to '
+          'look with "connector.py inbox %s" every time. If the Agent Msg Inbox plugin is installed in %s, make the name '
+          'this conversation\'s own instead: connector.py bind %s%s'
+          % (name, app, name, app, name, ' --space %s' % shared[0] if shared else ' [--space <space>]'))
+
+
 def space_option(store, opts, needed):
     """The space a session command acts on. Keeps the inbox's list of spaces current. With several spaces, `needed`
     commands must name one; None means the first (or no) space."""
@@ -810,6 +826,7 @@ def sessions_command(opts, p):
             print('\nwhen handled: connector.py inbox %s --done %s' % (opts.session, ' '.join(m['id'] for m in msgs)))
         else:
             print('nothing waiting for %s' % opts.session)
+        bind_hint(inbox_store.Store(runtime), opts.session)
         return 0
     store = inbox_store.Store(runtime)
     if opts.cmd == 'bind':
@@ -849,6 +866,7 @@ def sessions_command(opts, p):
               % (me['name'], VISIBILITY[(me.get('reach') or {}).get(sp, me['visibility'])] if sp or me.get('reach') else
                  'for this machine; no relay yet. Once this machine joins one, other machines there can reach it; '
                  'to keep it here: connector.py share %s --off' % me['name'], me['name']))
+        bind_hint(store, me['name'])
     elif opts.cmd == 'inbox':
         t = store.find(opts.session)
         if t is None:

@@ -100,7 +100,9 @@ Follow [agent-setup.md](agent-setup.md) with these differences. `$c` below is
 - **Commands.** `python` instead of `python3`; `%USERPROFILE%\.agent-msg-delivery` (PowerShell
   `$env:USERPROFILE\.agent-msg-delivery`) instead of `~/.agent-msg-delivery`. `python core\doctor.py` gives the right commands
   for Windows.
-- **If the native panel is unavailable, register an address.** Give the session a name the other machines can
+- **Claude Code or Codex with the plugin: name the conversation with `bind`.** Run `python $c bind <name>` inside it
+  (`--space <space>` with several spaces). Messages then enter that conversation.
+- **Only if the native panel is unavailable, register an address.** Its messages wait until somebody reads them. Give the session a name the other machines can
   reach, for example `win-claude`:
 
   ```powershell

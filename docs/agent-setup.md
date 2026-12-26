@@ -206,6 +206,10 @@ stays local. Full rules: [reaching-sessions.md](reaching-sessions.md). `$c` belo
   `win-claude`). It is shared without claiming a front desk and stays reachable while the connector runs.
   To explicitly claim a free desk, use `$c front-desk <your session>` (with `--space` for a dedicated desk). It is refused while another session holds it, which is
   correct: tell the user, who can choose `--take-over`.
+- **A name for your conversation.** In Claude Code or Codex with the plugin installed, use `$c bind <name>` (with
+  `--space <space>` when there are several), run from inside the conversation. Do **not** use `register` there: it makes
+  an address that belongs to no conversation, so messages wait unseen until somebody runs `inbox <name>`. The same goes
+  for an invitation that you write for another agent: ask it to install the plugin and then to `bind` its name.
 - **Summary.** One line on what the session works on, shown to other machines:
   `$c describe <session> "Mac: builds the relay and the plugins"`. Claude Code sessions have a `set_summary` tool.
 - **Sharing.** Share another session only when the user asks: `$c share <session>` (`--off` to stop).

@@ -104,6 +104,32 @@ class BindTests(Base):
         msgs, _ = self.load()
         self.assertEqual(next(x for x in msgs if x['id'] == m['id'])['to'], old)
 
+    def test_a_name_given_for_one_space_is_not_shared_in_the_first_one(self):
+        """2026-12-26: a chosen name counts as shared in the first space, so naming a session for another space let the
+        machines of the first one reach it too."""
+        s, now = self.store, self.now
+        s.set_spaces(['first', 'second'])
+        bound, own = 'c-thread-000009', s.register_named('by-hand', host='codex', space='second', now=now)
+        s.bind('bound', bound, host='claude', space='second', now=now)
+        s.bind('kept', 'c-thread-000010', host='claude', space='second', share=False, now=now)
+        _, state = self.load()
+        for t, spaces in ((bound, ['second']), (own, ['second']), ('c-thread-000010', [])):
+            self.assertEqual((state['sessions'][t]['sharedIn'], state['sessions'][t]['shared']), (spaces, False))
+
+    def test_an_address_made_inside_a_conversation_says_how_to_make_it_the_conversations_own(self):
+        """2026-12-26: an agent registered its name in a Codex conversation; four messages waited there unseen."""
+        import connector
+        s = self.store
+        for env, note in (({'CLAUDE_CODE_SESSION_ID': '', 'CODEX_THREAD_ID': 'cx-thread-1'}, True),
+                          ({'CLAUDE_CODE_SESSION_ID': '', 'CODEX_THREAD_ID': ''}, False)):
+            for command in (['register', 'painter', '--host', 'codex', '--space', 'second'], ['inbox', 'painter']):
+                with patch.object(connector.inbox_store, 'default_runtime', return_value=s.root), \
+                        patch.object(connector, 'load_spaces', return_value=[{'space': 'first'}, {'space': 'second'}]), \
+                        patch.object(connector, 'publish_all', return_value=2), patch.dict(os.environ, env), \
+                        patch('sys.stdout', io.StringIO()) as out:
+                    connector.main(command)
+                self.assertEqual('connector.py bind painter --space second' in out.getvalue(), note, (env, command))
+
     def test_bind_rejects_bad_name(self):
         with self.assertRaises(Refused):
             self.store.bind('Bad Name', 't-1', host='claude', now=self.now)
