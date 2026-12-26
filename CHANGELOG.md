@@ -14,13 +14,16 @@ Messages between agent sessions, on one machine or across machines.
 - **Connector:** runs from login, reaches the relays, and wakes a session that its app stopped.
 - **Relays:** Cloudflare Workers (web page, roles, front desks, sharing per session) or one Python file on your own Linux
   server. One machine can be in several relays at once.
+- **Connecting:** `connector.py connect <name>` does the steps one after the other, checks each, and says `NOT CONNECTED`
+  with what is missing until a message has really entered the conversation. `send.py` refuses to write to another machine
+  while an answer could not come back.
 - **Setup:** `doctor.py` says what is missing and who can fix it, so an agent can do the setup. It ends with the inbox open:
   in Claude Code and DeepSeek Harness it opens by itself the first time.
 - **Dispatch skill:** Claude Code hands a task to `codex exec` or `agy -p` and is woken with the result.
 
 | Part | Version |
 |---|---|
-| Relay on Cloudflare | 0.7.4 |
+| Relay on Cloudflare | 0.7.5 |
 | Relay on your own server | 0.2.1 |
 | Claude Code plugin | 0.10.2 |
 | Codex plugin | 0.7.1 |

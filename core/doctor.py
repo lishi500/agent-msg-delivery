@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 REPO = HERE.parent if (HERE.parent / 'hosts').is_dir() and (HERE / 'install.py').exists() else None
 CORE_FILES = ('inbox_store.py', 'send.py', 'notify.py', 'relay_client.py', 'connector.py', 'autostart.py', 'doctor.py',
               'cli_encoding.py', 'onboarding.py', 'connector_health.py', 'health_watch.py', 'local_forward.py',
-              'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'observe.py')
+              'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'observe.py', 'connect.py')
 WIN = os.name == 'nt'
 PY = 'python' if WIN else 'python3'
 APPS = Path(os.environ.get('AGENT_MSG_DELIVERY_APPS_DIR') or '/Applications')  # macOS apps (another folder for tests)
@@ -100,6 +100,14 @@ def run_checks(offline=False):
                 age = session['oldestPendingSeconds']
                 check(out, 'inbox backlog', 'info', '%s: %d pending; oldest %s; Auto %s' %
                       (session['name'] or '(unnamed)', session['pending'], '%ds ago' % age if age is not None else 'unknown age', session['auto']))
+        from health_watch import connections
+        for name, link, waiting in connections(runtime):
+            if waiting and link == 'address':
+                check(out, 'not connected', 'warn', '%s is only an address: %d message(s) wait there and enter no conversation'
+                      % (name, waiting), '%s connect %s --take-over   (inside the conversation it is meant for)' % (c, name))
+            elif link == 'checking':
+                check(out, 'not connected', 'warn', 'the check message has not entered the conversation %s yet' % name,
+                      '%s connect %s   (inside it; says what is missing)' % (c, name))
     else:
         check(out, 'inbox', 'fail', 'state.json: %s; inbox.json: %s (not modified)' % (state_status, queue_status),
               'inspect connector.py health before making any recovery changes')

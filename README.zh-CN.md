@@ -95,7 +95,7 @@ python core/doctor.py
 
 1. **第一台电脑** 搭中继。对 Agent 说：“按 docs/agent-setup.md 的 4b 步，在 Cloudflare 上搭一个中继。”登录 Cloudflare 由你自己来。
 2. **邀请对方：** 在面板里点 **Team → Invite**，会复制一段话。请私下发给对方，拿到它的人就能加入。
-3. **在另一台电脑上，** 把这段话贴给 Agent，它会装好缺的东西并加入。
+3. **在另一台电脑上，** 把这段话贴给 Agent，它会装好缺的东西、问你几个名字，然后加入。看到 Agent 报出 **CONNECTED** 才算连上：那时验证信已经真的进了那个对话（可能要你点一下 **Deliver**）。
 
 之后那边的会话写作 `名字@电脑名`。别的电脑能看到哪些会话，见[这篇说明](docs/reaching-sessions.md)。
 

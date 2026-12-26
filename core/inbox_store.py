@@ -2208,6 +2208,57 @@ class Store:
             _, state = self._load()
             return self.consumer_view(state, thread_id, now)
 
+    # --- is a conversation really connected? (connector.py connect, send.py) ----------------------------------
+    def is_address(self, thread_id):
+        """A name made with `connector.py register`: no conversation is behind it."""
+        with self._locked():
+            _, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            return bool(s.get('owned') and not s.get('pullMailbox'))
+
+    def start_check(self, thread_id, sender, body, now=None):
+        """Put a message in the session's inbox whose arrival in the conversation proves that the session is connected."""
+        now = time.time() if now is None else now
+        msg = self.add(sender, body, to=thread_id, now=now)
+        with self._locked():
+            _, state = self._load()
+            if thread_id not in state['sessions']:
+                raise Refused('unknown session')
+            state['sessions'][thread_id]['check'] = {'id': msg['id'], 'at': now}
+            self._save_state(state)
+        return msg['id']
+
+    def connection(self, thread_id, now=None, recent=False):
+        now = time.time() if now is None else now
+        with self._locked():
+            msgs, state = self._load()
+            return self.connection_view(msgs, state, thread_id, now, recent)
+
+    @staticmethod
+    def connection_view(msgs, state, thread_id, now, recent=False):
+        """{'state', 'auto', 'waited'}. 'address': no conversation behind the name. 'checking': its check message has not
+        entered the conversation yet. 'ok': the check message, or (`recent`) any message in the last day, was accepted by
+        the app into the conversation. 'unknown': never checked, or the app did not say what became of the check message."""
+        s = state['sessions'].get(thread_id) or {}
+        out = {'state': 'unknown', 'auto': thread_id in state.get('auto', {}), 'waited': 0}
+        if s.get('owned') and not s.get('pullMailbox'):
+            return dict(out, state='address')
+
+        def entered(m):  # put away by hand, or still in the app's own queue: not in the conversation
+            return m.get('status') == 'submitted' and m.get('completion') == 'host_accepted' and not m.get('hostQueue')
+
+        mine = [m for m in msgs if m.get('to') == thread_id]
+        if recent and any(entered(m) and now - (m.get('updatedAt') or 0) < 86400 for m in mine):
+            return dict(out, state='ok')
+        check = s.get('check') if isinstance(s.get('check'), dict) else {}
+        msg = next((m for m in mine if m.get('id') == check.get('id')), None)
+        if msg is None or msg.get('status') == 'unknown':
+            return out
+        if entered(msg):
+            return dict(out, state='ok')
+        return dict(out, state='checking', waited=max(0, now - (check.get('at') or now)),
+                    again=msg.get('completion') == 'operator_handled' or msg.get('status') == 'dismissed')
+
     # --- binding a name to a session, and giving a name back -------------------------------------------------
     def _unshare_everywhere(self, state, thread_id, by, now):
         s = state['sessions'][thread_id]

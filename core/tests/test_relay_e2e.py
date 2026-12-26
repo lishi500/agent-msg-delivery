@@ -90,7 +90,7 @@ class TwoMachines(unittest.TestCase):
         return self.run_py(name, 'connector.py', *args)
 
     def send(self, name, *args):
-        return self.run_py(name, 'send.py', *args)
+        return self.run_py(name, 'send.py', '--one-way', *args)  # no connector runs here
 
     def ok(self, proc):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -429,7 +429,7 @@ class TwoSpaces(unittest.TestCase):
         return self.run_py(name, 'connector.py', *args)
 
     def send(self, name, *args):
-        return self.run_py(name, 'send.py', *args)
+        return self.run_py(name, 'send.py', '--one-way', *args)  # no connector runs here
 
     def ok(self, proc):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

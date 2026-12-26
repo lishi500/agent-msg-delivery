@@ -140,7 +140,7 @@ class MessageStatusTests(unittest.TestCase):
     def test_remote_receipt_uses_only_send_response_and_never_prints_raw_relay_error(self):
         request_id = '1' * 16
         cfg = {'space': 'test', 'device':'local-device', 'url':'https://isolated.invalid', 'token':'secret-token'}
-        args = [str(CORE / 'send.py'), '--receipt', '--id', request_id, '--to', 'demo@other', 'sender', 'secret-body']
+        args = [str(CORE / 'send.py'), '--receipt', '--one-way', '--id', request_id, '--to', 'demo@other', 'sender', 'secret-body']
         for result, wording in [(dict(id=request_id), 'Accepted by the Relay'),
                                 (dict(id=request_id, duplicate=True), 'current destination queue state is not known'),
                                 (relay_client.RelayError('secret remote error', 500), 'Relay send not confirmed')]:

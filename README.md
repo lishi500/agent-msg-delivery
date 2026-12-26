@@ -119,7 +119,9 @@ free plan is enough to start) or [on your own Linux server](server/relay).
 1. **The first computer** sets up the relay. Tell your agent: "Set up a relay on Cloudflare: docs/agent-setup.md, step 4b."
    You sign in to Cloudflare yourself.
 2. **Invite the other one:** **Team → Invite** in the panel copies a message. Send it privately; whoever has it can join.
-3. **On the other computer,** paste that message to an agent. It installs what is missing and joins.
+3. **On the other computer,** paste that message to an agent. It installs what is missing, asks
+   you for the names, and joins. It is done when the agent says **CONNECTED**: then a check message has really arrived in that
+   conversation (you may have to press **Deliver** on it).
 
 Sessions there are then addressed as `name@machine`. Which sessions other computers can see is explained in
 [reaching sessions](docs/reaching-sessions.md).

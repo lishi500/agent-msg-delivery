@@ -25,10 +25,14 @@ can hand master over; admins invite and kick members; members send, receive and 
     python3 connector.py accept-master
     python3 connector.py web                   # a one-time link to the relay's web page, signed in as this machine
 
+Connect a conversation (what an agent runs; each step is checked, and it says NOT CONNECTED until a message got in):
+    python3 connector.py connect <name> [--space <space>]                       # in the conversation itself
+    python3 connector.py connect <name> --relay <url> --invite <code> --machine <this machine> [--space <space>]
+
 Who other machines can reach (each session is local only, replies only, shared, or the front desk):
     python3 connector.py sessions              # this machine's sessions, who can reach each, summaries, front desk
-    python3 connector.py register <name>       # a session for an agent with no panel (Windows); kept alive while
-                                               # the connector runs
+    python3 connector.py register <name>       # only an address, for a script or a terminal: its messages enter no
+                                               # conversation; kept alive while the connector runs
     python3 connector.py inbox <name>          # what waits for it; --done <id> ... marks messages handled
     python3 connector.py share <session> [--off]
     python3 connector.py describe <session> "what it works on"
@@ -71,6 +75,7 @@ if __name__ == '__main__':
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import inbox_store  # noqa: E402
 import autostart  # noqa: E402
+import connect  # noqa: E402
 import connector_health  # noqa: E402
 import relay_socket  # noqa: E402
 from relay_client import home as relay_home  # noqa: E402
@@ -757,20 +762,35 @@ VISIBILITY = {'front': 'front desk', 'shared': 'shared', 'reply': 'replies only'
 DESK_SOURCE = {'space': 'its own', 'none': 'none in this space', 'default': 'the machine\'s front desk'}
 
 
+def join_relay(url, invite, device, space=None, cert_sha256=None, force=False):
+    """Join a relay as an extra space; never replaces one unless `force`. Returns its settings."""
+    name = space or space_name_for(url)
+    same = next((c for c in load_spaces() if c['url'].rstrip('/') == url.rstrip('/')), None)
+    if same and same['space'] != name:
+        raise RelayError('this machine is already in that relay, as the space %s' % same['space'])
+    if load_config(name) and not force:
+        raise RelayError('this machine already has a space called %s (%s): add this relay with --space <another name>'
+                         % (name, load_config(name)['url']))
+    ca = fetch_pinned_cert(url, cert_sha256) if cert_sha256 else None
+    out = RelayClient(url, ca=ca).join(invite, device)
+    cfg = {'url': url, 'device': out['device'], 'token': out['token'], 'space': name, 'joinedAt': time.time()}
+    if ca:
+        cfg['ca'] = ca
+    save_space(cfg)
+    inbox_store.remember_runtime()
+    return cfg
+
+
 def bind_hint(store, name):
     """Say so when the agent of a Claude Code or Codex conversation uses an address that is not its conversation: messages
     to such an address wait until somebody reads them, and nothing brings them into the conversation."""
-    thread, app = next(((os.environ[var], app) for var, app in (('CLAUDE_CODE_SESSION_ID', 'Claude Code'),
-                                                                ('CODEX_THREAD_ID', 'Codex')) if os.environ.get(var)), (None, None))
     t = store.find(name)
-    if not thread or not (t or '').startswith('cli-'):
+    if not connect.conversations() or t is None or not store.is_address(t):
         return
     reach = next((s.get('reach') or {} for s in store.sessions() if s['threadId'] == t), {})
     shared = [sp for sp, how in reach.items() if how == 'shared']
-    print('NOTE: %s is only an address. Its messages do not enter this %s conversation by themselves; you would have to '
-          'look with "connector.py inbox %s" every time. If the Agent Msg Inbox plugin is installed in %s, make the name '
-          'this conversation\'s own instead: connector.py bind %s%s'
-          % (name, app, name, app, name, ' --space %s' % shared[0] if shared else ' [--space <space>]'))
+    print('NOT CONNECTED: %s is only an address. Its messages do not enter this conversation; they wait until somebody looks '
+          'here. Give the name to this conversation: %s' % (name, connect.again(name, shared[0] if shared else None, ' --take-over')))
 
 
 def space_option(store, opts, needed):
@@ -819,7 +839,8 @@ def sessions_command(opts, p):
             print('--- %s  from %s  %s%s%s' % (m['id'], m['sender'], time.strftime('%Y-%m-%d %H:%M', time.localtime(m['receivedAt'])),
                                             '  [%s]' % space if space else '',
                                             '' if m.get('to') else '  (not addressed to a session)'))
-            print(m['body'])
+            print('(a connection check: it counts only when it enters the conversation, not when it is read here)'
+                  if m['sender'] == connect.CHECK_SENDER else m['body'])
             for a in m.get('attachments') or []:
                 print('  attached: %s' % a['path'])
         if msgs:
@@ -857,6 +878,11 @@ def sessions_command(opts, p):
         print('%s released (registration %s deleted)%s' % (out['name'], out['threadId'],
               '; %d pending message(s) moved to %s' % (out['moved'], out['movedTo']) if out['moved'] else ''))
     elif opts.cmd == 'register':
+        if connect.conversations() and not opts.address_only:
+            print('NOT CONNECTED, nothing was registered: "register" only makes an address, and messages to it would never '
+                  'enter this conversation.\nUse instead: %s\n(For an address without a conversation, on purpose: add '
+                  '--address-only.)' % connect.again(opts.session, opts.space), file=sys.stderr)
+            return 1
         sp = space_option(store, opts, True)
         t = store.register_named(opts.session, host=opts.host, space=sp, claim_default=False)
         view = store.overview()
@@ -1018,9 +1044,22 @@ def main(argv=None):
     sub.add_parser('accept-master', help='accept a handover offered to this machine')
     sub.add_parser('web', help='print a one-time link to the relay\'s web page, signed in as this machine')
     sub.add_parser('sessions', help='this machine\'s sessions: who can reach each one, its summary, the front desk')
+    cn = sub.add_parser('connect', help='connect this conversation: joins, starts the connector, names the conversation, and '
+                                        'checks that a message enters it; stops at the first step that is not done')
+    cn.add_argument('name', help='the name others write to')
+    cn.add_argument('--relay', help='from an invitation')
+    cn.add_argument('--invite', help='from an invitation')
+    cn.add_argument('--machine', help='what to call this machine on that relay (only for joining)')
+    cn.add_argument('--display-name', help='what people see next to the machine\'s name')
+    cn.add_argument('--cert-sha256', help='from an invitation to a relay on its own server')
+    cn.add_argument('--session', help='the conversation, by its present name (default: the one this command runs in)')
+    cn.add_argument('--auto', action='store_true', help='let messages in without asking; only after the user agreed')
+    cn.add_argument('--take-over', action='store_true', help='take the name, and its waiting messages, from an address made with register')
     rg = sub.add_parser('register', help='a session for an agent without an Agent Msg Inbox panel (kept alive by the connector)')
     rg.add_argument('session')
     rg.add_argument('--host', help='the app the agent runs in, for others to see (claude, codex, ...)')
+    rg.add_argument('--address-only', action='store_true', help='register from inside a conversation all the same: messages '
+                                                                'to this name will not enter it')
     bd = sub.add_parser('bind', help='make THIS host session the one called <name>: an old holder becomes <name>-old '
                                      '(unshared, Auto off), its pending messages move here, then share and Auto on')
     bd.add_argument('session', metavar='name')
@@ -1102,25 +1141,11 @@ def main(argv=None):
             return 0
         if opts.cmd == 'join':
             url = check_url(opts.relay)
-            name = opts.space or space_name_for(url)
-            same = next((c for c in load_spaces() if c['url'].rstrip('/') == url.rstrip('/')), None)
-            if same and same['space'] != name:
-                print('this machine is already in that relay, as the space %s' % same['space'])
-                return 1
-            if load_config(name) and not opts.force:
-                print('this machine already has a space called %s (%s): add this relay with --space <another name>, or '
-                      'use --force to join it again' % (name, load_config(name)['url']))
-                return 1
-            ca = fetch_pinned_cert(url, opts.cert_sha256) if opts.cert_sha256 else None
-            out = RelayClient(url, ca=ca).join(opts.invite, opts.name)
-            cfg = {'url': url, 'device': out['device'], 'token': out['token'], 'space': name, 'joinedAt': time.time()}
-            if ca:
-                cfg['ca'] = ca
-            path = save_space(cfg)
-            inbox_store.remember_runtime()
+            out = join_relay(url, opts.invite, opts.name, opts.space, opts.cert_sha256, opts.force)
+            name = out['space']
             store = inbox_store.Store(inbox_store.default_runtime())
             names = store.set_spaces([c['space'] for c in load_spaces()])
-            print('joined %s as %s (space %s); settings in %s' % (url, out['device'], name, path))
+            print('joined %s as %s (space %s)' % (url, out['device'], name))
             if len(names) > 1:
                 print('this machine is now in %d spaces (%s). Nothing here is shared in %s yet: '
                       'connector.py share <session> --space %s. Its front desk is the machine\'s, unless you give it '
@@ -1128,9 +1153,11 @@ def main(argv=None):
             else:
                 print('front desk (@%s): the first session that opens its Agent Msg Inbox panel here takes it; or run: '
                       'connector.py front-desk <session>' % out['device'])
-            print('next: python3 "%s" autostart install   (keeps the connector running, also after a restart; a running '
-                  'connector picks the new space up by itself)' % Path(__file__).resolve())
+            print('NOT CONNECTED YET: the machine has joined, but no conversation can get messages from there. Next, inside the '
+                  'conversation: %s' % connect.again('<a name for it>', name if len(names) > 1 else None))
             return 0
+        if opts.cmd == 'connect':
+            return connect.run(opts, connector=__file__, join=join_relay, publish=publish_all)
         if opts.cmd == 'spaces':
             store = inbox_store.Store(inbox_store.default_runtime())
             if opts.rename:

@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -23,6 +24,7 @@ HERE = Path(__file__).resolve().parents[1]
 CORE = HERE.parents[1] / 'core'
 ADMIN = 'test-admin-token-0123456789'
 sys.path.insert(0, str(CORE))
+import autostart  # noqa: E402
 from inbox_store import Store  # noqa: E402
 from relay_client import RelayClient, RelayError  # noqa: E402
 from relay_socket import Doorbell  # noqa: E402
@@ -126,7 +128,7 @@ class CloudflareRelay(CloudflareRelayHarness):
     # --- tests -------------------------------------------------------------------------------------------------
     def test_health_says_cloudflare(self):
         self.assertEqual(self.call('GET', '/v1/health'), (200, {
-            'ok': True, 'version': '0.7.4', 'platform': 'cloudflare',
+            'ok': True, 'version': '0.7.5', 'platform': 'cloudflare',
             'capabilities': {'inboxSocket': True, 'replyOnly': True, 'frontDesk': True, 'webAdmin': True, 'ackReceipts': True, 'onboardingProbes': True},
         }))
 
@@ -392,7 +394,7 @@ class CloudflareRelay(CloudflareRelayHarness):
         until(lambda: 'waiting on a WebSocket' in read(), 30, 'no WebSocket')
         time.sleep(1)
         for i in range(3):
-            run('mac', 'send.py', '--to', 'ws-session-win@ws-win', 'ws-session-mac', 'over the socket %d' % i)
+            run('mac', 'send.py', '--one-way', '--to', 'ws-session-win@ws-win', 'ws-session-mac', 'over the socket %d' % i)
             sent = time.time()
             until(lambda: read().count(' received ') > i, 10, 'message %d did not arrive' % i)
             self.assertLess(time.time() - sent, 5)      # a long-poll would take up to 15 s
@@ -432,7 +434,7 @@ class CloudflareRelay(CloudflareRelayHarness):
         run('win', 'connector.py', 'set-name', 'DeskPC')
         note = Path(self.tmp.name) / 'notes.md'
         note.write_text(''.join('line %06d 中文 review notes\n' % i for i in range(60000)), encoding='utf-8')  # ~1.7 MB of text
-        out = run('mac', 'send.py', '--to', 'codex-0f12ab@g-win', '--file', str(note), 'claude', 'via cloudflare')
+        out = run('mac', 'send.py', '--one-way', '--to', 'codex-0f12ab@g-win', '--file', str(note), 'claude', 'via cloudflare')
         self.assertIn('relayed to codex-0f12ab@g-win', out)
         self.assertIn('took 1 message', run('win', 'connector.py', 'run', '--once'))
         s = Store(str(homes['win'] / 'inbox'))
@@ -440,7 +442,7 @@ class CloudflareRelay(CloudflareRelayHarness):
             m = s._load()[0][0]
         self.assertEqual((m['sender'], m['body']), ('claude@g-mac', 'via cloudflare'))
         self.assertEqual(Path(m['attachments'][0]['path']).read_bytes(), note.read_bytes())
-        run('win', 'send.py', '--to', 'claude-4a6b8c@g-mac', 'codex', 'reply')
+        run('win', 'send.py', '--one-way', '--to', 'claude-4a6b8c@g-mac', 'codex', 'reply')
         run('mac', 'connector.py', 'run', '--once')
         s = Store(str(homes['mac'] / 'inbox'))
         with s._locked():
@@ -496,25 +498,25 @@ class CloudflareRelay(CloudflareRelayHarness):
         self.assertEqual({s['state'] for s in seen['sessions']}, {'online'})
 
         # The local dsh session cannot be reached; the machine's own address goes to the front desk.
-        self.assertIn('no session', run('win', 'send.py', '--to', 'dsh-ab0123@v-mac', 'win-codex', 'hi', ok=False))
-        run('win', 'send.py', '--to', '@v-mac', 'win-codex', 'who reviews here?')
-        run('win', 'send.py', '--to', 'review@v-mac', 'win-codex', 'please review PR 7')
+        self.assertIn('no session', run('win', 'send.py', '--one-way', '--to', 'dsh-ab0123@v-mac', 'win-codex', 'hi', ok=False))
+        run('win', 'send.py', '--one-way', '--to', '@v-mac', 'win-codex', 'who reviews here?')
+        run('win', 'send.py', '--one-way', '--to', 'review@v-mac', 'win-codex', 'please review PR 7')
         run('mac', 'connector.py', 'run', '--once')
         with mac._locked():
             got = {m['body'].split('\n')[-1]: m['toName'] for m in mac._load()[0]}
         self.assertEqual(got, {'who reviews here?': 'mac-desk', 'please review PR 7': 'review'})
 
         # A local session that writes to another machine can be answered, without being listed.
-        run('mac', 'send.py', '--to', 'win-codex@v-win', 'dsh-ab0123', 'question from dsh')
+        run('mac', 'send.py', '--one-way', '--to', 'win-codex@v-win', 'dsh-ab0123', 'question from dsh')
         run('win', 'connector.py', 'run', '--once')
         devices = {d['name']: d for d in self.call('GET', '/v1/directory', token=json.loads(
             (homes['win'] / 'relay.json').read_text())['token'])[1]['devices']}
         self.assertNotIn('dsh-ab0123', [s['name'] for s in devices['v-mac']['sessions']])
-        run('win', 'send.py', '--to', 'dsh-ab0123@v-mac', 'win-codex', 'answer for dsh')
+        run('win', 'send.py', '--one-way', '--to', 'dsh-ab0123@v-mac', 'win-codex', 'answer for dsh')
         # Stop sharing review: it drops off the relay; a message already on its way lands at the front desk.
-        run('win', 'send.py', '--to', 'review@v-mac', 'win-codex', 'one more for review')
+        run('win', 'send.py', '--one-way', '--to', 'review@v-mac', 'win-codex', 'one more for review')
         run('mac', 'connector.py', 'share', 'review', '--off')
-        self.assertIn('no session', run('win', 'send.py', '--to', 'review@v-mac', 'win-codex', 'too late', ok=False))
+        self.assertIn('no session', run('win', 'send.py', '--one-way', '--to', 'review@v-mac', 'win-codex', 'too late', ok=False))
         run('mac', 'connector.py', 'run', '--once')
         with mac._locked():
             msgs = mac._load()[0]
@@ -570,7 +572,7 @@ class CloudflareRelay(CloudflareRelayHarness):
 
         # invites: list, info, cancel
         _, inv = self.call('POST', '/v1/invites', {'note': 'pat@example.com'}, admin)
-        self.assertIn('connector.py join --relay %s --invite %s --name <name>' % (self.url, inv['invite']), inv['message'])
+        self.assertIn('connector.py connect <conversation> --relay %s --invite %s --machine <machine>' % (self.url, inv['invite']), inv['message'])
         self.assertEqual(inv['url'], '%s/join#%s' % (self.url, inv['invite']))
         _, info = self.call('POST', '/v1/invite-info', {'invite': inv['invite']})
         self.assertEqual((info['role'], info['from'], info['note'], info['message']), ('member', 'r-admin', 'pat@example.com', inv['message']))
@@ -681,10 +683,32 @@ class CloudflareRelay(CloudflareRelayHarness):
                              capture_output=True, text=True, encoding='utf-8', check=True).stdout
         self.assertIn('Note from the inviter: for the test', out)
         self.assertNotIn('no panels yet', out)
-        join = next(line.strip() for line in out.splitlines() if 'connector.py join' in line)
-        args = join.replace('<name>', 'i-guest').split()[2:]  # drop "python3 ~/.agent-msg-delivery/core/connector.py"
+        self.assertNotIn('connector.py join', out)  # one command, no list of single steps
+        line = next(line.strip() for line in out.splitlines() if 'connector.py connect' in line)
+        for asked, answer in (('<conversation>', 'guest-review'), ('<machine>', 'i-guest'), ('<shown name>', 'Guest PC')):
+            line = line.replace(asked, answer)
+        args = shlex.split(line)[2:]  # drop "python3 ~/.agent-msg-delivery/core/connector.py"
+        # Its login item is there and its connector runs, so that the test installs nothing on the real machine.
+        env.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home / 'appdata'), XDG_CONFIG_HOME=str(home / 'config'),
+                   CLAUDE_CODE_SESSION_ID='', CODEX_THREAD_ID='01a1a4a2-0000-7000-8000-0000000c0dee')
+        item = Path(subprocess.run([sys.executable, '-c', 'import sys;sys.path.insert(0,sys.argv[1]);import autostart;'
+                                    'print(autostart.target_path())', str(CORE)], env=env, capture_output=True,
+                                   text=True, encoding='utf-8', check=True).stdout.strip())
+        self.assertIn(home, item.parents)
+        item.parent.mkdir(parents=True)
+        item.touch()
+        proc = subprocess.Popen([sys.executable, str(CORE / 'connector.py'), 'run'], env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        self.addCleanup(proc.wait, 20)
+        self.addCleanup(proc.terminate)
+        end = time.time() + 20
+        while autostart.running(home) is None and time.time() < end:
+            time.sleep(0.05)
         p = subprocess.run([sys.executable, str(CORE / 'connector.py'), *args], env=env, capture_output=True, text=True, encoding='utf-8')
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn('ok   2/4 connector: running and connected', p.stdout)
+        self.assertIn('STOP 3/4', p.stdout)  # nobody opened an inbox in this conversation: joined is not connected
+        self.assertIn('NOT CONNECTED', p.stdout)
         status = subprocess.run([sys.executable, str(CORE / 'connector.py'), 'status'], env=env, capture_output=True,
                                 text=True, encoding='utf-8', check=True).stdout
         self.assertIn('role:    member', status)

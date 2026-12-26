@@ -30,7 +30,7 @@
 import { adminPage, joinPage } from './pages.js'
 import { bindProbePeer, handleProbe, initProbes, PROBE_PATH, purgeProbes } from './onboarding-probes.js'
 
-const VERSION = '0.7.4'
+const VERSION = '0.7.5'
 const CAPABILITIES = { inboxSocket: true, replyOnly: true, frontDesk: true, webAdmin: true, ackReceipts: true, onboardingProbes: true }
 const RANK = { member: 1, admin: 2, master: 3 }
 const RESERVED_NAMES = new Set(['relay', 'admin', 'master', 'owner'])
@@ -162,28 +162,20 @@ For the agent: connect this machine to the Agent Msg Delivery relay at ${relay}
 1. Get or update Agent Msg Delivery. If ${c}/connector.py is missing, clone ${repo} into a folder
    the user keeps (or git pull in an existing clone) and run in it: python3 core/install.py
    The full guide is docs/agent-setup.md in the repository; python3 core/doctor.py says what is left to do.
-2. Ask the user what to call this machine on the relay: 2-32 lowercase letters, digits or -, for example alex-laptop.
-   It is this machine's permanent address (session@name).
-3. Join:
-   python3 ${c}/connector.py join --relay ${relay} --invite ${code} --name <name>
-   If this machine is already in another Agent Msg Delivery relay, this one becomes an extra space: ask the user for a short
-   name for it (e.g. the project) and add --space <that name>. Joining never replaces a relay.
-   If the name is taken, ask for another one.
-4. Ask the user for a display name others will see next to the address (for example "Alex's laptop"), then:
-   python3 ${c}/connector.py set-name "<display name>"
-5. Start the connector and keep it running, also after a restart (a login item, no administrator rights needed):
-   python3 ${c}/connector.py autostart install
-6. Check: python3 ${c}/connector.py status   and   python3 ${c}/send.py --list --all
-${device ? `   To reach ${from}, send to @${device} (its front desk) or to one of its sessions in that list.\n` : ''}7. Install the Agent Msg Inbox panel for the user's apps: docs/agent-setup.md step 3 (macOS and Windows).
-   python3 core/doctor.py in the clone lists the apps it found and what is left.
-8. Other machines see only this machine's front desk (addressed as @<name>) and the sessions it shares. The first session
-   that opens an Agent Msg Inbox panel here becomes the front desk by itself. If your own session has no panel,
-   give it an address: python3 ${c}/connector.py register <name, e.g. alex-claude>   (choose a front desk separately only when authorized;
-   add --space <name> if this machine is in several relays);
-   it reads its messages with: python3 ${c}/connector.py inbox <name>   (--done <id> when handled)
-   Set what it works on: connector.py describe <your session> "one line"; share other sessions only if the user asks:
-   connector.py share <session>
-Then report the address only if registration succeeded. A relay join notice does not verify a specific peer. Report a peer as verified only after receiving its matching ACK.`
+2. Install the Agent Msg Inbox plugin for the app you run in: docs/agent-setup.md, step 3. If the app must restart or needs a
+   new session for it, tell the user to paste this message again there: the next step works only in a conversation with an inbox.
+3. Ask the user for three names: this conversation (what others write to, for example alex-review), this machine (for example
+   alex-laptop; both 2-32 lowercase letters, digits or -) and what people see next to it (for example "Alex's laptop").
+   Ask too whether messages may come in without asking (then add --auto). Then run, inside this conversation:
+   python3 ${c}/connector.py connect <conversation> --relay ${relay} --invite ${code} --machine <machine> --display-name "<shown name>"
+   If this machine is already in another Agent Msg Delivery relay, add --space <a short name for this one, e.g. the project>.
+4. That command joins, starts the connector, names the conversation, and sends it a check message. It stops at the first step
+   that is not done, prints NOT CONNECTED, and says what to do. Do that and run the command it names, until it prints CONNECTED.
+   Do not work around a stop: "register" only makes an address whose messages nobody sees.
+Only when it prints CONNECTED, tell the user so, with the address <conversation>@<machine>. Until then say that it is not
+connected yet and what is missing. After that: python3 ${c}/send.py --list --all   shows who is there.
+${device ? `To reach ${from}, send to @${device} (its front desk) or to one of its sessions in that list.\n` : ''}Share other sessions only if the user asks: connector.py share <session>. A relay join notice does not verify a specific peer;
+report a peer as verified only after its answer arrived in this conversation.`
 }
 
 function page(html) {

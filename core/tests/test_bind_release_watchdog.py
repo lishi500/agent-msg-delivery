@@ -116,20 +116,6 @@ class BindTests(Base):
         for t, spaces in ((bound, ['second']), (own, ['second']), ('c-thread-000010', [])):
             self.assertEqual((state['sessions'][t]['sharedIn'], state['sessions'][t]['shared']), (spaces, False))
 
-    def test_an_address_made_inside_a_conversation_says_how_to_make_it_the_conversations_own(self):
-        """2026-12-26: an agent registered its name in a Codex conversation; four messages waited there unseen."""
-        import connector
-        s = self.store
-        for env, note in (({'CLAUDE_CODE_SESSION_ID': '', 'CODEX_THREAD_ID': 'cx-thread-1'}, True),
-                          ({'CLAUDE_CODE_SESSION_ID': '', 'CODEX_THREAD_ID': ''}, False)):
-            for command in (['register', 'painter', '--host', 'codex', '--space', 'second'], ['inbox', 'painter']):
-                with patch.object(connector.inbox_store, 'default_runtime', return_value=s.root), \
-                        patch.object(connector, 'load_spaces', return_value=[{'space': 'first'}, {'space': 'second'}]), \
-                        patch.object(connector, 'publish_all', return_value=2), patch.dict(os.environ, env), \
-                        patch('sys.stdout', io.StringIO()) as out:
-                    connector.main(command)
-                self.assertEqual('connector.py bind painter --space second' in out.getvalue(), note, (env, command))
-
     def test_bind_rejects_bad_name(self):
         with self.assertRaises(Refused):
             self.store.bind('Bad Name', 't-1', host='claude', now=self.now)
@@ -259,7 +245,7 @@ class ConsumerTests(Base):
         with patch.object(connector.inbox_store, 'default_runtime', return_value=self.store.root), \
                 patch.dict(os.environ, {'AGENT_MSG_DELIVERY_HOME': str(self.store.root)}), \
                 patch.object(connector, 'load_spaces', return_value=[]), patch('sys.stdout', io.StringIO()) as out:
-            self.assertFalse(connector.main(['register', 'solo', '--host', 'claude']))
+            self.assertFalse(connector.main(['register', 'solo', '--host', 'claude', '--address-only']))
             self.assertFalse(connector.main(['sessions']))
         self.assertIn('solo is registered (for this machine; no relay yet. ', out.getvalue())
         self.assertRegex(out.getvalue(), r'solo +claude +no relay yet')

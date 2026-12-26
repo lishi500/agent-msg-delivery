@@ -69,7 +69,7 @@ class HealthWatchTests(unittest.TestCase):
         self.assertEqual(before, self.file_fingerprint())
 
     def test_cli_registration_does_not_claim_desk_or_prove_consumer_activity(self):
-        result = self.cli('register', 'example-reader')
+        result = self.cli('register', 'example-reader', '--address-only')
         self.assertEqual(result.returncode, 0, result.stderr)
         state = json.loads((self.root / 'state.json').read_text(encoding='utf-8'))
         self.assertIsNone(state.get('frontDesk'))

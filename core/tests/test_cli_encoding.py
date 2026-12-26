@@ -25,7 +25,7 @@ class WindowsEncodingTests(unittest.TestCase):
                 return result.stdout.decode('utf-8')
 
             self.assertIn('中文 home', run('install.py', '--home', str(home), installed=False))
-            run('connector.py', 'register', 'reviewer')
+            run('connector.py', 'register', '--address-only', 'reviewer')
             session = json.loads((runtime / 'state.json').read_text(encoding='utf-8'))['sessions']
             target = next(iter(session))
             self.assertIn('中文', run('connector.py', 'team-set', 'demo', '--background', '中文', '--goal', '目标🙂'))

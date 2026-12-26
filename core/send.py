@@ -19,7 +19,8 @@ machine; if more than one does, name the space: `<session>@<machine>.<space>` (a
 keep the space: the sender of a relayed message shows it once this machine is in several spaces.
 
 Use your own session name as <sender>: then the other machine's answer to <sender>@<this machine> gets through for
-7 days, even if your session is not shared (see connector.py sessions).
+7 days, even if your session is not shared (see connector.py sessions). If an answer could not come back (no such session
+here, a bare address, a connection check that is not through, no connector), nothing is sent and it says why.
 """
 import argparse
 import os
@@ -30,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from inbox_store import MSG_ID_RE, NAME_RE, Refused, Store, StoreError, UnknownSession, default_runtime  # noqa: E402
+import connect  # noqa: E402
 import relay_client  # noqa: E402
 from cli_encoding import utf8_stdio  # noqa: E402
 
@@ -42,6 +44,8 @@ parser.add_argument('--all', action='store_true', help='with --list: also sessio
 parser.add_argument('--to')
 parser.add_argument('--receipt', action='store_true', help='explain queue confirmation and its limits; no body or attachment output')
 parser.add_argument('--id', help='reuse the same 12–32 lowercase hexadecimal request ID for a remote retry')
+parser.add_argument('--one-way', action='store_true', help='to another machine, when no answer is needed: skip the check that '
+                                                          'an answer could come back')
 parser.add_argument('--file', action='append', default=[], help='text file to copy into the inbox (repeatable)')
 parser.add_argument('sender', nargs='?')
 parser.add_argument('body', nargs='?')
@@ -53,7 +57,7 @@ multi = len(spaces) > 1
 if args.list:
     if not store.sessions():
         print('no sessions here yet: install the plugin for your app and open a session in it (docs/agent-setup.md, step 3), '
-              'or give one an address: connector.py register <name>', file=sys.stderr)
+              'or connect this conversation: connector.py connect <name>', file=sys.stderr)
     for s in store.sessions():
         reach = s.get('reach') if multi else None
         print(s['name'], s['threadId'], ', '.join('%s: %s' % kv for kv in reach.items()) if reach else s['visibility'],
@@ -124,6 +128,12 @@ if device:
         args.to = session or store.route('', space=cfg['space'])[0]  # no network; keep the chosen Space's desk
     else:
         args.to = '%s@%s' % (session, device)
+        if not args.one_way:
+            why, note = connect.why_not(store, args.sender, cfg['space'] if multi else None, relay_client.home())
+            if why:
+                sys.exit('NOT CONNECTED, nothing was sent: %s\n(If this message needs no answer: add --one-way.)' % why)
+            if note:
+                print(note, file=sys.stderr)
         request_id = args.id or uuid.uuid4().hex[:16]
         try:
             client = relay_client.RelayClient.for_space(cfg)

@@ -18,7 +18,7 @@ setup ends with the inbox open in front of them and a first message in it ([step
 | Install Python 3.9+ (3.7 is enough for the core alone) and git if missing | says what is missing | installs them (both need an installer or administrator rights) |
 | Clone, install the core, install plugins, autostart, front desk, summaries | does all of it | restarts the apps afterwards, when asked to |
 | Open the inbox and put a first message in it | does it, in every app it installed for | presses **Deliver** |
-| Join a team's relay | runs the join | gets the invite from the relay's master or an admin; picks the machine's name and display name |
+| Join a team's relay | runs `connector.py connect` until it prints `CONNECTED` | gets the invite from the relay's master or an admin; picks the names; presses **Deliver** on the check message |
 | A new relay on Cloudflare | prepares a deployment plan and local tests | separately authorizes the target account and deployment, then signs in |
 | A new relay on its own Linux server | prepares the plan and checks requirements | separately authorizes the host, root operations, and listener/firewall scope |
 | Who other machines can reach | shares only what the user asked for | decides |
@@ -111,7 +111,7 @@ HTTP sidecar, and DSH uses its own client slots. The shared Inbox template is no
 updater coordinates host installs without letting any plugin write into another host. It does not restart apps or
 upgrade a relay.
 
-**Windows:** see the [host-by-host Windows guide](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not). Claude Code has a Windows bridge; standard STDIO and supported native hosts should be configured using their own instructions. Where the native panel installer is gated or the desktop UI isn't verified, use `connector.py register` and `connector.py inbox` (step 6).
+**Windows:** see the [host-by-host Windows guide](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not). Claude Code has a Windows bridge; standard STDIO and supported native hosts should be configured using their own instructions. Where the native panel installer is gated or the desktop UI isn't verified, there is only an address (`connector.py register`, step 6), whose messages enter no conversation: tell the user so.
 
 Optional, when Claude Code and Codex or `agy` are both here: the dispatch skill lets Claude hand a task to them and
 be woken with the result. Copy `skills/dispatch-local-agents` to `~/.claude/skills/` (Windows:
@@ -125,17 +125,43 @@ Skip to step 5 if the user only wants this machine. If the team has no relay yet
 ### With an invitation
 
 The relay's master or an admin runs `connector.py invite` (or uses the relay's web page) and sends the user a message
-written for you. Follow it: it has the exact `join` command. In short:
+written for you. Follow it. It comes down to one command, run **inside the conversation that others should reach**, after
+the plugin for your app is installed (step 3):
 
-1. Ask the user for this machine's name: 2-32 lowercase letters, digits or `-`, for example `alex-laptop`. It is
-   the machine's permanent address (`session@alex-laptop`).
-2. `python3 ~/.agent-msg-delivery/core/connector.py join --relay <url> --invite <code> --name <name>`
-   (a relay on its own server also needs the `--cert-sha256 <fingerprint>` from the invite: keep it exactly as given.)
-   If this machine is already in another relay, this one becomes an extra **space**: ask the user for a short name
-   for it (the project or the team, e.g. `clientb`) and add `--space <name>`. Joining never replaces a relay.
-   See "Several spaces" below.
-3. Ask the user for a display name others will see, then `connector.py set-name "<display name>"`.
-4. Go on with steps 5 to 7.
+```sh
+python3 ~/.agent-msg-delivery/core/connector.py connect <conversation> --relay <url> --invite <code> --machine <machine> --display-name "<shown name>"
+```
+
+Ask the user for the names first: 2-32 lowercase letters, digits or `-` for the conversation and the machine. Together they
+are the permanent address, for example `review@alex-laptop`. Also:
+
+- `--auto` only if the user agrees that messages come in without asking.
+- `--space <name>` if this machine is already in another relay: a short name for this one (the project or the team, e.g.
+  `clientb`). Joining never replaces a relay. See "Several spaces" below.
+- `--cert-sha256 <fingerprint>` if the invitation has one (a relay on its own server): keep it exactly as given.
+
+**It does four steps and never skips one:**
+
+| Step | Done when |
+|---|---|
+| 1 relay | this machine is in the relay, and the relay answers |
+| 2 connector | the background program runs, starts at login, and reaches that relay (step 5 below is then done too) |
+| 3 conversation | the name belongs to this conversation, which has an Agent Msg Inbox, and the relay lists it |
+| 4 check | a check message has entered this conversation |
+
+At the first step that is not done it stops with `STOP n/4`, `NOT CONNECTED`, what to do, and the command to run next. Do
+that, and run it again; finished steps are not repeated and the code is not needed twice. **Only `CONNECTED` means
+connected.** Until then tell the user that it is not, and what is missing. A join, a name in a list, or a message that was
+sent proves nothing: they all look fine while no answer can come back.
+
+In step 4 the check message waits in the inbox of the conversation. The user presses **Deliver** (with Auto on, it comes in
+when you end your turn). Reading it with `connector.py inbox` does not count.
+
+`send.py` keeps to the same rule. It refuses to write to another machine, with `NOT CONNECTED, nothing was sent`, when an
+answer could not come back: the sender is not a session here, its check is not through, or the connector does not run. For a
+message that needs no answer there is `--one-way`.
+
+**When you write an invitation yourself** for another agent, give it this one command and no list of single steps.
 
 ### DSH Web only: an invitation for one conversation
 
@@ -201,22 +227,19 @@ Other machines see only this machine's **front desk** (`@<machine>`) and the ses
 stays local. Full rules: [reaching-sessions.md](reaching-sessions.md). `$c` below is
 `python3 ~/.agent-msg-delivery/core/connector.py`.
 
-- **Front desk.** The first session that opens an Agent Msg Inbox panel takes it by itself. If yours has no panel
-  (Windows, a terminal), give your session an address first: `$c register <name> --host claude` (for example
-  `win-claude`). It is shared without claiming a front desk and stays reachable while the connector runs.
+- **Front desk.** The first session that opens an Agent Msg Inbox panel takes it by itself.
   To explicitly claim a free desk, use `$c front-desk <your session>` (with `--space` for a dedicated desk). It is refused while another session holds it, which is
   correct: tell the user, who can choose `--take-over`.
-- **A name for your conversation.** In Claude Code or Codex with the plugin installed, use `$c bind <name>` (with
-  `--space <space>` when there are several), run from inside the conversation. Do **not** use `register` there: it makes
-  an address that belongs to no conversation, so messages wait unseen until somebody runs `inbox <name>`. The same goes
-  for an invitation that you write for another agent: ask it to install the plugin and then to `bind` its name.
+- **Your conversation.** `$c connect <name>` (with `--space <space>` when there are several), run inside the conversation,
+  names it, shares it there, and checks that messages enter it (step 4). In Claude Code and Codex it knows which conversation
+  it runs in; in other apps, open the inbox and add `--session <the name at the top of it>`.
+- **Only an address.** `$c register <name>` is for a script or a terminal without a panel. No conversation is behind it:
+  messages wait until somebody runs `$c inbox <name>`. Inside a Claude Code or Codex conversation it is refused.
 - **Summary.** One line on what the session works on, shown to other machines:
   `$c describe <session> "Mac: builds the relay and the plugins"`. Claude Code sessions have a `set_summary` tool.
 - **Sharing.** Share another session only when the user asks: `$c share <session>` (`--off` to stop).
-- `$c sessions` shows all of it. A session with no panel reads what waits for it with `$c inbox <name>`, and marks
-  what it has handled with `$c inbox <name> --done <id> ...` so it stops showing.
-- `register` refuses a name that a session with a panel uses (a Codex thread, an open Claude Code session): pick
-  another name.
+- `$c sessions` shows all of it. `$c inbox <name>` shows what waits for a name; `--done <id> ...` marks it handled, so it
+  stops showing.
 
 ## Several spaces (one machine, several teams)
 

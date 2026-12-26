@@ -44,8 +44,9 @@ python3 admin.py --url https://agent-msg-relay.<account>.workers.dev revoke <dev
 ```
 
 The first machine to join becomes the master and invites the others with `connector.py invite` (below). On each
-machine its agent follows the invitation: `connector.py join … --name <this-machine>`, then
-`connector.py autostart install` (starts the connector at login and keeps it running).
+machine its agent follows the invitation: `connector.py connect <conversation> --relay … --invite … --machine <this-machine>`,
+which joins, starts the connector, and is done only when it prints `CONNECTED`
+([agent-setup.md, step 4](../../docs/agent-setup.md#4-join-a-relay-to-reach-other-machines)).
 
 After `wrangler deploy`, check that the new code is live: `/v1/health` reports the relay's version. On 2026-11-20
 the running Durable Object kept answering with the old code for two to five minutes after deploys that reported
@@ -89,8 +90,8 @@ python3 ~/.agent-msg-delivery/core/connector.py handover <machine>       # then,
 
 The master or an admin runs `connector.py invite [--role member|admin] [--hours 24] [--note "their email"]`, or
 uses the web page. Either prints **a message for the invitee to paste to their coding agent**: it says what to install,
-asks the user for a machine name and a display name, and contains the exact `connector.py join` command. The agent
-does the rest. The message also has a link to a page (`/join#<invite>`) with the same text and a copy button.
+asks the user for the names, and contains the exact `connector.py connect` command, which checks each step and says
+`NOT CONNECTED` until a message has entered the invitee's conversation. The message also has a link to a page (`/join#<invite>`) with the same text and a copy button.
 
 Send it privately. The web page offers, depending on the browser: Share… (phones), your email app (with the address
 from the note filled in), copy the message, copy just the link, or select the text by hand. The relay itself does not

@@ -261,6 +261,17 @@ def read_inbox(root, session, *, exact=False, include_unaddressed=False):
                                  include_unaddressed and m.get('to') is None)]
 
 
+def connections(root, now=None):
+    """[(name, connection state, messages waiting)] for every session; reads only."""
+    state, _ = states(root)
+    rows, _ = _queue(root)
+    if state is None or rows is None:
+        return []
+    now = time.time() if now is None else now
+    return [(s.get('name') or t, Store.connection_view(rows, state, t, now)['state'],
+             sum(1 for m in rows if m.get('to') == t and m.get('status') == 'pending')) for t, s in state.get('sessions', {}).items()]
+
+
 def snapshot(root, home, *, space=None, now=None, include_summaries=False):
     """Return a sanitized health report. No remote probes; no state or file creation."""
     now = time.time() if now is None else now

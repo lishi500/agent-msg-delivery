@@ -25,7 +25,7 @@ Startup folder using `pythonw` (Windows), a systemd user unit (Linux).
 | Antigravity | 2.29 | the person turns the plugin and its sidecar on | macOS with app 2.43.1; Windows with app 2.43.0, reminders also with `agy` 1.6.1 |
 | dsh | 0.2.1-rc.5 | Node 20+, the `web` profile | macOS; Windows with 0.2.2-rc.5 (also the desktop app) |
 
-See the [Windows host matrix](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not) for per-host platform support and remaining acceptance tests. Where the native panel is not available, use `connector.py register <name>` and `connector.py inbox`.
+See the [Windows host matrix](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not) for per-host platform support and remaining acceptance tests. Where the native panel is not available, there is only an address (`connector.py register <name>`, read with `connector.py inbox`), and no conversation gets its messages.
 
 ## Optional extras
 

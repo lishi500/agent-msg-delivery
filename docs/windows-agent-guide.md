@@ -100,13 +100,14 @@ Follow [agent-setup.md](agent-setup.md) with these differences. `$c` below is
 - **Commands.** `python` instead of `python3`; `%USERPROFILE%\.agent-msg-delivery` (PowerShell
   `$env:USERPROFILE\.agent-msg-delivery`) instead of `~/.agent-msg-delivery`. `python core\doctor.py` gives the right commands
   for Windows.
-- **Claude Code or Codex with the plugin: name the conversation with `bind`.** Run `python $c bind <name>` inside it
-  (`--space <space>` with several spaces). Messages then enter that conversation.
-- **Only if the native panel is unavailable, register an address.** Its messages wait until somebody reads them. Give the session a name the other machines can
-  reach, for example `win-claude`:
+- **Connect the conversation with `connect`.** Run `python $c connect <name>` inside it (`--space <space>` with several
+  spaces), and go on until it prints `CONNECTED` ([agent-setup.md, step 4](agent-setup.md#4-join-a-relay-to-reach-other-machines)).
+- **Only if there is no panel for the app, register an address.** That is not a connection: no conversation gets its messages,
+  they wait until somebody reads them. Tell the user so. Give it a name the other machines can reach, for example
+  `win-claude`:
 
   ```powershell
-  python $c register win-claude --host claude      # shares an address without claiming the front desk
+  python $c register win-claude --address-only     # shares an address without claiming the front desk
   python $c describe win-claude "Claude Code on the office PC: Windows tests"
   python $c inbox win-claude                       # what waits for it
   python $c inbox win-claude --ack-read            # record an explicit read; leaves messages pending
