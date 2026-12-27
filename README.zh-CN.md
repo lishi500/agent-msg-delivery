@@ -181,3 +181,5 @@ python3 ~/.agent-msg-delivery/core/send.py --list
 其余文档目前只有英文：[安装步骤](docs/agent-setup.md)、[谁能联系到哪个会话](docs/reaching-sessions.md)、[更新](docs/updates.md)、[Windows 说明](docs/windows-agent-guide.md)、[参与贡献](CONTRIBUTING.md)、[安全](SECURITY.md)。
 
 许可证：MIT。
+
+友情链接：[LINUX DO](https://linux.do/)

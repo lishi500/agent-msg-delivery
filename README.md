@@ -216,3 +216,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), and [SECUR
 ## License
 
 MIT
+
+Friends: [LINUX DO](https://linux.do/)
