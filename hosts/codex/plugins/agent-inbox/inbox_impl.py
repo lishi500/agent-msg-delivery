@@ -58,10 +58,16 @@ def panel_html(mode='unknown'):
 
 
 def resource_uri(mode='thread'):
-    # Versioned by content: Codex caches app HTML per URI, so a new panel needs a new URI.
+    # Never change this. A Codex side tab remembers the URI it was opened with, and once the tool names another one the tab
+    # only shows "MCP app tool is no longer available"; Retry does not help. Codex reads the page again each time it shows
+    # a tab, so a new panel needs no new URI. The value is the one of the first public panels: their tabs work again too.
     if mode not in ('thread', 'global'):
         raise ValueError('unknown panel surface')
-    return 'ui://desktop-inbox-probe/panel-%s-%s.html' % (mode, hashlib.sha256(PANEL.read_bytes()).hexdigest()[:12])
+    return 'ui://desktop-inbox-probe/panel-%s-b3c39eb1d6dd.html' % mode
+
+
+def panel_digest():
+    return hashlib.sha256(PANEL.read_bytes()).hexdigest()[:12]
 
 
 def store():
@@ -428,9 +434,9 @@ def dispatch(method, params, ctx):
         requested = params.get('protocolVersion')
         version = requested if requested in supported else '2025-11-25'
         return {'protocolVersion': version, 'capabilities': {'tools': {'listChanged': True}, 'resources': {'listChanged': True}},
-                'serverInfo': {'name': 'agent-inbox', 'version': '0.7.2', 'title': 'Agent Msg Inbox'}}
+                'serverInfo': {'name': 'agent-inbox', 'version': '0.7.3', 'title': 'Agent Msg Inbox'}}
     if method == 'tools/list':
-        ctx['announcedUri'] = (resource_uri('thread'), resource_uri('global'))
+        ctx['announcedPanel'] = panel_digest()
         return {'tools': tools()}
     if method == 'tools/call':
         name = params.get('name')
@@ -480,9 +486,9 @@ def handle(request, ctx, emit):
 
 # --- notifications: a native Codex prompt in the addressed session --------------------------
 def tick(ctx, emit):
-    uri = (resource_uri('thread'), resource_uri('global'))
-    if ctx.get('announcedUri', 'not-yet') != uri:
-        ctx['announcedUri'] = uri
+    digest = panel_digest()
+    if ctx.get('announcedPanel') != digest:
+        ctx['announcedPanel'] = digest
         emit({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         emit({'jsonrpc': '2.0', 'method': 'notifications/resources/list_changed'})
         record('panel_changed')

@@ -271,6 +271,28 @@ class InboxTest(unittest.TestCase):
         template.write_text('no marker')
         with self.assertRaises(ValueError): self.impl.panel_html('thread')
 
+    def test_a_new_panel_keeps_the_uri_that_open_tabs_remember(self):
+        # Codex shows a side tab again only while the tool still names the exact URI the tab was opened with.
+        def named():
+            tools = {t['name']: t['_meta'] for t in self.impl.dispatch('tools/list', {}, self.ctx)['tools']}
+            return [(tools[n]['ui']['resourceUri'], tools[n]['openai/outputTemplate']) for n in ('inbox_panel', 'inbox_home')]
+        template = self.home / 'panel.html'
+        template.write_text("<script>const mode = /* AGENT_INBOX_SURFACE */ 'unknown'; // old</script>")
+        self.impl.PANEL = template
+        before, emitted = named(), []
+        self.assertEqual(before[0][0], 'ui://desktop-inbox-probe/panel-thread-b3c39eb1d6dd.html')
+        self.impl.tick(self.ctx, emitted.append)
+        self.assertEqual(emitted, [])
+        template.write_text("<script>const mode = /* AGENT_INBOX_SURFACE */ 'unknown'; // new</script>")
+        self.impl.tick(self.ctx, emitted.append)
+        self.assertEqual([m['method'] for m in emitted],
+                         ['notifications/tools/list_changed', 'notifications/resources/list_changed'])
+        self.assertEqual(named(), before)
+        page = self.impl.dispatch('resources/read', {'uri': before[0][0]}, self.ctx)['contents'][0]
+        self.assertIn('// new', page['text'])
+        opened = self.impl.dispatch('tools/call', {'name': 'inbox_panel', 'arguments': {}, '_meta': {'threadId': 'thread-a'}}, self.ctx)
+        self.assertEqual(opened['_meta']['ui']['resourceUri'], before[0][0])
+
     def test_native_notification_uses_display_name_without_changing_message(self):
         m = {'id': 'test', 'sender': 'agent@machine.space (Old Name)', 'displaySender': 'Friendly Name',
              'origin': {'sender': 'agent', 'displayName': 'Old Name'}, 'preview': 'hello'}
@@ -377,7 +399,7 @@ class InboxTest(unittest.TestCase):
         for offered, chosen in [('2025-06-18', '2025-06-18'), ('2099-01-01', '2025-11-25')]:
             result = self.impl.dispatch('initialize', {'protocolVersion': offered, 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '1'}}, self.ctx)
             self.assertEqual(result['protocolVersion'], chosen)
-            self.assertEqual(result['serverInfo']['version'], '0.7.2')
+            self.assertEqual(result['serverInfo']['version'], '0.7.3')
             self.assertTrue(result['capabilities']['tools']['listChanged'])
         response = self.impl.handle({'jsonrpc': '2.0', 'id': 7, 'method': 'tools/call', 'params': {'name': 'missing', 'arguments': {}}}, self.ctx, lambda x: None)
         self.assertTrue(response['result']['isError'])
@@ -462,9 +484,7 @@ class InstallTest(unittest.TestCase):
         requests = [{'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
             'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '1'}}},
             {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}]
-        import hashlib
-        html = (plugin / 'panel.html').read_bytes()
-        uri = 'ui://desktop-inbox-probe/panel-thread-%s.html' % hashlib.sha256(html).hexdigest()[:12]
+        uri = 'ui://desktop-inbox-probe/panel-thread-b3c39eb1d6dd.html'
         requests.append({'jsonrpc': '2.0', 'id': 3, 'method': 'resources/read', 'params': {'uri': uri}})
         result = subprocess.run([sys.executable, str(plugin / 'server.py'), '--mcp'], input='\n'.join(json.dumps(r) for r in requests)+'\n',
                                 env={**os.environ, 'AGENT_MSG_DELIVERY_HOME': str(self.home), 'AGENT_INBOX_RUNTIME': str(self.home / 'inbox'),
@@ -474,7 +494,7 @@ class InstallTest(unittest.TestCase):
                                 capture_output=True, text=True, encoding='utf-8', timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         replies = {r['id']: r for r in map(json.loads, result.stdout.splitlines()) if 'id' in r}
-        self.assertEqual(replies[1]['result']['serverInfo']['version'], '0.7.2')
+        self.assertEqual(replies[1]['result']['serverInfo']['version'], '0.7.3')
         self.assertIn('inbox_team', [t['name'] for t in replies[2]['result']['tools']])
         self.assertIn('自动', replies[3]['result']['contents'][0]['text'])
         logs = list((self.home / 'inbox').glob('*.jsonl'))
