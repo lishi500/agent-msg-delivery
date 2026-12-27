@@ -43,7 +43,6 @@
   "No one (messages appear in every session)": "无人（消息在所有会话中显示）",
   "Replace the current front desk? Its previous session will be notified.": "替换当前前台？原前台会话将收到通知。",
   "Remove this machine? It will need a new invite to return.": "移除此机器？它需要新的邀请才能重新加入。",
-  "Copy invite": "复制邀请",
   "Open the web page": "获取中继网页链接",
   "Open relay page": "打开中继页面",
   "One line shown next to the session. Empty clears it.": "显示在会话旁的一句话介绍，留空可清除。",
@@ -64,5 +63,12 @@
   "Agent Msg Inbox": "鸿雁",
   "Unavailable": "不可用",
   "unknown error": "未知错误",
-  "HTTPS or localhost HTTP required": "需要 HTTPS 或 localhost HTTP"
+  "HTTPS or localhost HTTP required": "需要 HTTPS 或 localhost HTTP",
+  "Making an invite…": "正在生成邀请…",
+  "Invite copied": "邀请已复制",
+  "Admin invite copied": "管理员邀请已复制",
+  "No invite made": "没有生成邀请",
+  "Copying did not work here; copy the invite by hand:": "这里无法自动复制，请手动复制下面的邀请：",
+  "Copy again": "再复制一次",
+  "Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.": "请私下发给另一台电脑或同事，由对方贴给自己的编程 Agent。只能用一次，24 小时内有效。"
 }

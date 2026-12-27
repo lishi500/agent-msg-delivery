@@ -110,13 +110,15 @@ window.__ModuleLoader__.load({
         "      \"dsh\": {" +
         "        \"2–32 lowercase letters, digits or dashes.\": \"2–32 lowercase letters, digits or dashes.\"," +
         "        \"Action failed\": \"Action failed\"," +
+        "        \"Admin invite copied\": \"Admin invite copied\"," +
         "        \"Agent Msg Inbox\": \"Agent Msg Inbox\"," +
         "        \"Auto delivers every addressed message, including those waiting now, until you switch to Manual. Unaddressed and restored messages still need a click.\": \"Auto delivers every addressed message, including those waiting now, until you switch to Manual. Unaddressed and restored messages still need a click.\"," +
         "        \"Change\": \"Change\"," +
         "        \"Checks messages every 3 seconds; team every 30 seconds while open.\": \"Checks messages every 3 seconds; team every 30 seconds while open.\"," +
         "        \"Clear\": \"Clear\"," +
+        "        \"Copy again\": \"Copy again\"," +
         "        \"Copy failed; select and copy the text below.\": \"Copy failed; select and copy the text below.\"," +
-        "        \"Copy invite\": \"Copy invite\"," +
+        "        \"Copying did not work here; copy the invite by hand:\": \"Copying did not work here; copy the invite by hand:\"," +
         "        \"Delivering…\": \"Delivering…\"," +
         "        \"Dismiss\": \"Dismiss\"," +
         "        \"Display name\": \"Display name\"," +
@@ -130,16 +132,19 @@ window.__ModuleLoader__.load({
         "        \"Inbox unavailable\": \"Inbox unavailable\"," +
         "        \"Invite\": \"Invite\"," +
         "        \"Invite an admin\": \"Invite an admin\"," +
+        "        \"Invite copied\": \"Invite copied\"," +
         "        \"Loading inbox…\": \"Loading inbox…\"," +
         "        \"Loading…\": \"Loading…\"," +
         "        \"Machine\": \"Machine\"," +
         "        \"Make admin\": \"Make admin\"," +
         "        \"Make member\": \"Make member\"," +
+        "        \"Making an invite…\": \"Making an invite…\"," +
         "        \"Manage\": \"Manage\"," +
         "        \"Messages from other agents for this session\": \"Messages from other agents for this session\"," +
         "        \"Messages go in as they arrive.\": \"Messages go in as they arrive.\"," +
         "        \"More waiting for other sessions\": \"More waiting for other sessions\"," +
         "        \"Name\": \"Name\"," +
+        "        \"No invite made\": \"No invite made\"," +
         "        \"No messages waiting\": \"No messages waiting\"," +
         "        \"No one (messages appear in every session)\": \"No one (messages appear in every session)\"," +
         "        \"No one has joined yet.\": \"No one has joined yet.\"," +
@@ -161,6 +166,7 @@ window.__ModuleLoader__.load({
         "        \"Result unknown · not sent again\": \"Result unknown · not sent again\"," +
         "        \"Saved locally; remote publication is pending.\": \"Saved locally; remote publication is pending.\"," +
         "        \"See Team\": \"See Team\"," +
+        "        \"Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.\": \"Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.\"," +
         "        \"Sent to this machine’s front desk\": \"Sent to this machine’s front desk\"," +
         "        \"Show in folder\": \"Show in folder\"," +
         "        \"Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.\": \"Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.\"," +
@@ -250,13 +256,15 @@ window.__ModuleLoader__.load({
         "      \"dsh\": {" +
         "        \"2–32 lowercase letters, digits or dashes.\": \"2–32 个小写字母、数字或连字符。\"," +
         "        \"Action failed\": \"操作失败\"," +
+        "        \"Admin invite copied\": \"管理员邀请已复制\"," +
         "        \"Agent Msg Inbox\": \"鸿雁\"," +
         "        \"Auto delivers every addressed message, including those waiting now, until you switch to Manual. Unaddressed and restored messages still need a click.\": \"自动投递会将发给本会话的所有消息（含当前待投递消息）送入聊天，直到切回手动。无收件人及撤销忽略的消息仍需手动投递。\"," +
         "        \"Change\": \"更换\"," +
         "        \"Checks messages every 3 seconds; team every 30 seconds while open.\": \"每 3 秒检查消息；团队页面打开时每 30 秒刷新。\"," +
         "        \"Clear\": \"清空\"," +
+        "        \"Copy again\": \"再复制一次\"," +
         "        \"Copy failed; select and copy the text below.\": \"复制失败；请选中下方文本手动复制。\"," +
-        "        \"Copy invite\": \"复制邀请\"," +
+        "        \"Copying did not work here; copy the invite by hand:\": \"这里无法自动复制，请手动复制下面的邀请：\"," +
         "        \"Delivering…\": \"投递中…\"," +
         "        \"Dismiss\": \"关闭提示\"," +
         "        \"Display name\": \"机器显示名称\"," +
@@ -270,16 +278,19 @@ window.__ModuleLoader__.load({
         "        \"Inbox unavailable\": \"收件箱不可用\"," +
         "        \"Invite\": \"邀请成员\"," +
         "        \"Invite an admin\": \"邀请管理员\"," +
+        "        \"Invite copied\": \"邀请已复制\"," +
         "        \"Loading inbox…\": \"正在读取收件箱…\"," +
         "        \"Loading…\": \"加载中…\"," +
         "        \"Machine\": \"机器\"," +
         "        \"Make admin\": \"设为管理员\"," +
         "        \"Make member\": \"设为成员\"," +
+        "        \"Making an invite…\": \"正在生成邀请…\"," +
         "        \"Manage\": \"管理\"," +
         "        \"Messages from other agents for this session\": \"其他 Agent 发给本会话的消息\"," +
         "        \"Messages go in as they arrive.\": \"消息到达后自动进入当前会话。\"," +
         "        \"More waiting for other sessions\": \"其他会话还有待投递消息\"," +
         "        \"Name\": \"会话名称\"," +
+        "        \"No invite made\": \"没有生成邀请\"," +
         "        \"No messages waiting\": \"没有待投递消息\"," +
         "        \"No one (messages appear in every session)\": \"无人（消息在所有会话中显示）\"," +
         "        \"No one has joined yet.\": \"尚无其他机器加入。\"," +
@@ -301,6 +312,7 @@ window.__ModuleLoader__.load({
         "        \"Result unknown · not sent again\": \"结果未知 · 不会重发\"," +
         "        \"Saved locally; remote publication is pending.\": \"本机已保存；远端尚待同步。\"," +
         "        \"See Team\": \"查看团队\"," +
+        "        \"Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.\": \"请私下发给另一台电脑或同事，由对方贴给自己的编程 Agent。只能用一次，24 小时内有效。\"," +
         "        \"Sent to this machine’s front desk\": \"发给本机前台\"," +
         "        \"Show in folder\": \"在文件夹中显示\"," +
         "        \"Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.\": \"显示在本机地址旁，留空可清除。上限为 64 个 UTF-8 字节。\"," +
@@ -673,7 +685,19 @@ window.__ModuleLoader__.load({
       const desk = team.desks?.[space.space] || state.snap.desks?.[space.space]
       const deskName = desk ? (desk.source === 'none' ? undefined : desk.name) : team.desk?.name || team.frontDesk
       const call = body => inbox.action({...body,space:space.space},'Saved.')
-      const makeInvite = async role => {const r = await call({action:'invite',role});if (r?.ok) {setInvite(r.invite.message);await copyText(inbox,r.invite.message)}}
+      // What happens is shown right below the button; making one asks the relay, which can take seconds.
+      const copyInvite = async (role,text) => {
+        let phase = 'copied'
+        try {await navigator.clipboard.writeText(text)} catch {phase = 'shown'}
+        setInvite({role,phase,text})
+      }
+      const makeInvite = async role => {
+        setInvite({role,phase:'making'})
+        const r = await inbox.action({action:'invite',role,space:space.space})
+        if (r?.ok) await copyInvite(role,r.invite.message)
+        else setInvite(r?.stale ? undefined : {role,phase:'failed'})
+      }
+      const inviteMade = invite?.phase === 'copied' || invite?.phase === 'shown'
       const others = (space.machines || []).filter(m => !m.me)
       return h('div',{className:'dai-stack'},
         local.some(s => s.pending) ? h('details',{className:'dai-stack'},h('summary',{className:'dai-link'},t('More waiting for other sessions')),local.filter(s => s.pending).map(s => h('div',{key:s.threadId,className:'dai-row'},h('span',{className:'dai-address'},s.name),s.pending + ' · ' + t('Waiting')))) : null,
@@ -684,11 +708,16 @@ window.__ModuleLoader__.load({
             deskPick !== undefined ? h('div',{className:'dai-card'},t('Replace the current front desk? Its previous session will be notified.'),h('div',{className:'dai-row'},h(Button,{disabled,primary:true,onClick:async () => {const r = await call({action:'front-desk',target:deskPick || 'none'});if (r?.ok) {setDeskPick(undefined);setChange(false)}}},t('Save')),h(Button,{onClick:() => setDeskPick(undefined)},t('Cancel')))) : null) : null,
           h('div',{className:'dai-muted'},t('Shared here') + ': ' + (local.filter(s => (s.reach?.[space.space] ?? s.visibility) === 'shared').map(s => s.name).join(' · ') || t('none')))),
         h(Section,{title:t('Other machines') + ' · ' + others.length,right:rank[role] >= 2 ? h('div',{className:'dai-row'},h(Button,{primary:true,disabled,onClick:() => makeInvite('member')},t('Invite')),h(Button,{onClick:() => setManage(!manage),'aria-expanded':manage},t('Manage') + (manage ? ' ▾' : ' ▸'))) : null},
+          invite ? h('div',{className:'dai-card',role:'status'},
+            invite.phase === 'making' ? h('div',null,t('Making an invite…')) : invite.phase === 'failed' ? h('div',{className:'dai-warn'},'⚠ '+t('No invite made')) :
+              invite.phase === 'copied' ? h('b',null,'✓ '+t(invite.role === 'admin' ? 'Admin invite copied' : 'Invite copied')) :
+                h('div',null,t('Copying did not work here; copy the invite by hand:'),h('pre',{className:'dai-pre'},invite.text)),
+            inviteMade ? h('div',{className:'dai-muted'},t('Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.')) : null,
+            invite.phase === 'making' ? null : h('div',{className:'dai-row'},inviteMade ? h(Button,{onClick:() => copyInvite(invite.role,invite.text)},t('Copy again')) : null,h(Button,{onClick:() => setInvite(undefined)},t('Done')))) : null,
           space.relayError ? h('div',{className:'dai-warn',role:'alert'},space.relayError) : null,
           !others.length && !space.relayError ? h('div',{className:'dai-muted'},t('No one has joined yet.')) : null,
           others.map(m => h('div',{key:m.name,className:'dai-card'},h('div',{className:'dai-row dai-between'},h('b',null,m.name + (m.displayName ? ' · ' + m.displayName : '')),h('span',{className:'dai-muted'},team.now-(m.lastSeen || 0) < 90 ? '● '+t('online') : '○ '+(m.lastSeen ? new Date(m.lastSeen*1000).toLocaleString() : '—'))),
             m.sessions?.length ? m.sessions.map(s => h('div',{key:s.name,className:'dai-address'},s.name + '@' + m.name + (s.front ? ' · '+t('Front desk') : '') + (s.summary ? ' · '+s.summary : ''))) : h('div',{className:'dai-muted'},t('Nothing shared yet')))),
-          invite ? h('div',{className:'dai-stack'},h(Button,{onClick:() => copyText(inbox,invite)},t('Copy invite')),h('pre',{className:'dai-pre'},invite)) : null,
           manage && rank[role] >= 2 ? h('div',{className:'dai-card'},role === 'master' ? h(Button,{disabled,onClick:() => makeInvite('admin')},t('Invite an admin')) : null,
             h(Button,{disabled,onClick:async () => {const r = await call({action:'web'});if (r?.ok) {try {const u = new URL(r.url);if (!safeRelayUrl(u)) throw new Error('HTTPS or localhost HTTP required');setWeb(u.href)} catch (e) {inbox.report('Action failed',String(e))}}}},t('Open the web page')),
             web ? h('a',{href:web,target:'_blank',rel:'noopener noreferrer',className:'dai-link'},t('Open relay page')) : null,
@@ -709,7 +738,7 @@ window.__ModuleLoader__.load({
             h(Button,{primary:on,disabled:disabled || state.teamLoading || !!state.teamError,'aria-pressed':on,onClick:() => !on && inbox.action({action:'share',on:true,space:s.space},'Saved.')},t('Shared')),h('span',{className:'dai-muted'},t(reachLabel(v))))}),h('div',{className:'dai-muted'},t('Each space sees only sessions shared in it. Change the front desk in Team.'))) : null)),
         spaces.length ? h(Section,{title:t('This machine')},spaces.map(s => h(Field,{key:s.space,title:t('Display name')+' · '+s.space,value:s.me?.displayName,disabled:disabled || state.teamLoading || !!s.relayError || !!state.teamError,machineName:true,help:t('Shown next to this machine’s address; empty clears it. Limit: 64 UTF-8 bytes.'),save:name => inbox.action({action:'set-name',name,space:s.space},'Saved.')}))) : null,
         h(Section,{title:t('Problems')+' · '+state.problems.length,right:state.problems.length ? h(Button,{onClick:inbox.clearProblems},t('Clear')) : null},state.problems.length ? state.problems.map((p,i) => h('div',{key:i,className:'dai-card'},h('div',{className:'dai-row'},h('b',null,t(p.title)),h('span',{className:'dai-muted'},new Date(p.at).toLocaleTimeString()+(p.count > 1 ? ' · ×'+p.count : ''))),h('div',{className:'dai-muted'},t(p.detail)))) : h('div',{className:'dai-muted'},t('No problems so far.'))),
-        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.5 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
+        h(Section,{title:t('About')},h('div',{className:'dai-muted'},'Agent Msg Delivery 0.2.6 · DSH',h('div',null,t('Checks messages every 3 seconds; team every 30 seconds while open.'))),spaces.length ? spaces.map(s => h('div',{key:s.space,className:'dai-muted dai-address'},s.space+' · '+s.relay+' · '+s.device+' ('+(s.me?.role || '?')+')')) : h('div',{className:'dai-muted'},t('Not on a relay: only local sessions can message each other.'))))
     }
     function Pane({inbox}) {
       const t = useText(),state = useInbox(inbox),[picked,setPicked] = React.useState(undefined)

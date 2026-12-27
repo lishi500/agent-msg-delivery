@@ -18,7 +18,7 @@ type Msg = InboxMessage & { notifiedAt?: number }
 
 type Files = { inbox: number; asks: string[]; statFails?: boolean }
 
-function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; epoch: number }; submitThrows?: boolean; bridgeDown?: boolean; entrypoint?: string; role?: 'master' | 'admin' | 'member'; spaces?: boolean; singleSpace?: boolean; lostReply?: string; lostExitCode?: number; platform?: 'macos' | 'windows' | 'linux'; missingPython?: string; systemRoot?: string; windir?: string; storeStub?: boolean; wake?: { session: string }; reserveGate?: Promise<void>; finishBusy?: { left: number }; files?: Files } = {}) {
+function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; epoch: number }; submitThrows?: boolean; bridgeDown?: boolean; entrypoint?: string; role?: 'master' | 'admin' | 'member'; spaces?: boolean; singleSpace?: boolean; lostReply?: string; lostExitCode?: number; platform?: 'macos' | 'windows' | 'linux'; missingPython?: string; systemRoot?: string; windir?: string; storeStub?: boolean; wake?: { session: string }; reserveGate?: Promise<void>; finishBusy?: { left: number }; files?: Files; inviteGate?: Promise<void>; inviteRefused?: string; copyFails?: boolean } = {}) {
   const probes: string[][] = [], bridgePythons: string[][] = []
   const msgs: Msg[] = []
   const calls: string[][] = []
@@ -132,6 +132,7 @@ function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; e
       state.summary = b!.trim()
       return { ok: true, profile: { summary: state.summary }, published: false }
     }
+    if (cmd === 'invite' && options.inviteRefused) return { ok: false, refused: options.inviteRefused }
     if (cmd === 'invite') return { ok: true, invite: { message: `Join my relay with code SECRET-${a}`, url: 'https://relay.test/join' } }
     if (cmd === 'kick') {
       state.machines = state.machines.filter(n => n !== a)
@@ -230,6 +231,7 @@ function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; e
     return { value: { isPlaced: true } }
   })
   on('ui.copy', (_, e) => {
+    if (options.copyFails) return { value: { isCopied: false } }
     copies.push(e.text)
     return { value: { isCopied: true } }
   })
@@ -262,6 +264,7 @@ function world(on: On, options: { notPlaced?: number; auto?: { cutoff: number; e
     const answer = reply(args)
     const response = options.files && args[0] === 'snapshot' ? { ...answer, watch: { inbox: '/i/inbox.json', wake: '/i/wake' } } : answer
     if (args[0] === 'reserve' && args[3] === 'auto' && options.reserveGate) await options.reserveGate
+    if (args[0] === 'invite' && options.inviteGate) await options.inviteGate
     if (args[0] === options.lostReply) return { value: { exitCode: options.lostExitCode ?? 124, stdout: '', stderr: 'synthetic-stderr-secret' } }
     return { value: { exitCode: 0, stdout: JSON.stringify(response) + '\n', stderr: '' } }
   })
@@ -930,6 +933,46 @@ test('the master invites (the message goes to the clipboard) and removing a mach
   expect(w.calls.filter(c => c[0] === 'kick')).toEqual([['kick', 'win']])
   expect(await pane.find({ key: 'machine-win' })).toBeUndefined()
   expect(await pane.find({ type: 'Text', text: /^OTHER MACHINES · 1$/ })).toBeDefined()
+  await pane.unmount()
+})
+
+test('Invite says below the button that it is working, then that the invite was copied', async ($, on) => {
+  const clock = mock.clock(on)
+  let release = () => {}
+  const options = { role: 'master' as const, inviteGate: new Promise<void>(resolve => { release = resolve }), inviteRefused: undefined as string | undefined, copyFails: false }
+  const w = world(on, options)
+  await start($, clock)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'tab-team' })
+  await clock.settle()
+  expect(await pane.find({ key: 'invite-card' })).toBeUndefined()
+  await pane.press({ key: 'invite-member' })
+  await clock.settle()
+  expect(await pane.find({ type: 'Text', text: /^Making an invite…$/ })).toBeDefined()
+  await pane.press({ key: 'invite-member' })                                // an impatient second press
+  await clock.settle()
+  release()
+  await clock.settle()
+  expect(w.calls.filter(c => c[0] === 'invite')).toEqual([['invite', 'member']])
+  expect(await pane.find({ type: 'Text', text: /^✓ Invite copied$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^Send it privately/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /SECRET/ })).toBeUndefined()
+  await pane.press({ key: 'invite-copy' })                                  // the same invite, not another one
+  await clock.settle()
+  expect(w.copies).toEqual(['Join my relay with code SECRET-member', 'Join my relay with code SECRET-member'])
+  expect(w.calls.filter(c => c[0] === 'invite').length).toBe(1)
+  await pane.press({ key: 'invite-done' })
+  await clock.settle()
+  expect(await pane.find({ key: 'invite-card' })).toBeUndefined()
+  options.copyFails = true
+  await pane.press({ key: 'invite-member' })
+  await clock.settle()
+  expect(await pane.find({ type: 'Text', text: /SECRET-member/ })).toBeDefined()
+  options.inviteRefused = 'the relay is away'
+  await pane.press({ key: 'invite-member' })
+  await clock.settle()
+  expect(await pane.find({ type: 'Text', text: /No invite made: the relay is away/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /SECRET/ })).toBeUndefined()
   await pane.unmount()
 })
 

@@ -195,6 +195,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404, {'error': 'not found'})
 
     def do_POST(self):
+        # Take the body in first, also for a request that is refused: closing with it unread can drop the answer (Windows).
+        length = self.headers.get('Content-Length') or ''
+        length = int(length) if re.fullmatch('[0-9]{1,9}', length) else 0
+        self.connection.settimeout(10)
+        try:
+            body = self.rfile.read(length) if length <= BODY_MAX else b''
+        except OSError:
+            self.close_connection = True
+            return
+        self.connection.settimeout(None)
         if not self.local_request():
             return self.reply(403, {'error': 'local host and origin required'})
         # The gateway may add the token to the one the page sends.
@@ -207,10 +217,9 @@ class Handler(BaseHTTPRequestHandler):
         if action is None:
             return self.reply(404, {'error': 'unknown action'})
         try:
-            length = int(self.headers.get('Content-Length') or 0)
             if not 0 < length <= BODY_MAX:
                 raise ValueError('a JSON body is needed')
-            a = json.loads(self.rfile.read(length).decode('utf-8'))
+            a = json.loads(body.decode('utf-8'))
             if not isinstance(a, dict):
                 raise ValueError('the body must be a JSON object')
             return self.reply(200, action(bound(a.get('conversation')), a.get('conversation'), a))

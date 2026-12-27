@@ -14,7 +14,7 @@ Phase 1 security is the same on both: HTTPS and per-device tokens, but the relay
 
 ## Deploy (about five minutes)
 
-A person does two things: has a Cloudflare account, and logs in once (`wrangler login` opens the browser). An
+A person does one thing: signs up for or signs in to Cloudflare, on the page that `deploy.py` opens in the browser. An
 agent can do the rest, following [docs/agent-setup.md](../../docs/agent-setup.md), step 4b. Needs Node 22.12+ and npm.
 
 ```sh
@@ -23,7 +23,8 @@ python3 deploy.py --join <this machine's name>       # Windows: python deploy.py
 ```
 
 `deploy.py` does all of it on Windows, macOS and Linux, and joins this machine as the master. When nobody is signed in to
-Cloudflare it stops and says what the person runs. `--name agent-msg-<space>` makes another relay; `--upgrade`
+Cloudflare it opens the sign-in page and waits up to 8 minutes. A new account also needs a `workers.dev` name: run by an
+agent, it gets one by itself (`agent-msg-…`); otherwise open "Workers & Pages" in the dashboard once. `--name agent-msg-<space>` makes another relay; `--upgrade`
 updates one and keeps its machines, messages and token. The same by hand, in a Unix shell:
 
 ```sh

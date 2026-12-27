@@ -1,6 +1,7 @@
 """deploy.py with a fake wrangler and a fake relay: nothing reaches Cloudflare."""
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -85,6 +86,49 @@ class Deploy(unittest.TestCase):
                 self.main()
         self.assertIn('network is down', str(stop.exception))
 
+    def test_a_new_account_whose_shared_name_is_taken_gets_its_own(self):
+        seen = []
+
+        def wrangler(*args, **kw):
+            if args[0] != 'deploy':
+                return self.wrangler(*args, **kw)
+            folder = kw.get('cwd')
+            seen.append(json.loads((Path(folder) / 'package.json').read_text())['name'] if folder else None)
+            if not folder:
+                return 1, 'Could not automatically register "agent-msg-relay-cloudflare" as your workers.dev subdomain'
+            self.assertTrue(Path(args[args.index('--config') + 1]).is_file())
+            return 0, 'https://%s.%s.workers.dev' % (args[2], seen[-1])
+        with mock.patch.object(deploy, 'wrangler', wrangler):
+            out = self.main()
+        self.assertEqual(len(seen), 2)
+        self.assertRegex(seen[1], r'^agent-msg-[0-9a-f]{8}$')
+        self.assertIn('https://agent-msg-relay.%s.workers.dev answers' % seen[1], out)
+
+    def sign_in(self, answers, code=0):
+        """The commands run while signing in; `answers`: is the person signed in, at each look."""
+        ran, answers = [], iter(answers)
+
+        def wrangler(*args, **kw):
+            ran.append(args[0])
+            if args[0] == 'login':
+                self.assertIsNone(kw['stdout'])         # the link is shown, not kept
+                return code, ''
+            return 0, 'You are logged in' if next(answers) else 'You are not authenticated. Please run `wrangler login`.'
+        with mock.patch.object(deploy, 'wrangler', wrangler), contextlib.redirect_stdout(io.StringIO()):
+            deploy.sign_in()
+        return ran
+
+    def test_signing_in_opens_the_page_only_when_needed_and_again_when_it_took_too_long(self):
+        self.assertEqual(self.sign_in([True]), ['whoami'])
+        self.assertEqual(self.sign_in([False, False, True]), ['whoami', 'login', 'whoami', 'login', 'whoami'])
+        with self.assertRaises(SystemExit) as stop:
+            self.sign_in([False] * 9)
+        self.assertIn('npx wrangler login', str(stop.exception))
+        looks = iter([False, True])         # refused on the page: not opened again
+        with self.assertRaises(SystemExit):
+            self.sign_in(looks, code=1)
+        self.assertTrue(next(looks))
+
     def test_join_uses_an_invite_without_showing_it(self):
         core = self.home / 'core'
         core.mkdir()
@@ -96,6 +140,7 @@ class Deploy(unittest.TestCase):
         self.assertEqual(args[args.index('--invite') + 1], 'SECRETCODE')
         self.assertEqual(args[-4:], ['--name', 'laptop', '--space', 'team'])
         self.assertNotIn('SECRETCODE', out)
+        self.assertIn('invite --space team', out)
 
 
 if __name__ == '__main__':

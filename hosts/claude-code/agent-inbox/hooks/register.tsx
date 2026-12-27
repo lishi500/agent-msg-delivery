@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { By, DeskView, FilePreview, InboxMessage, LocalSession, Machine, Problem, Role, Snapshot, SpaceView, Tab, TeamView, Visibility } from '../types'
+import type { By, DeskView, FilePreview, InboxMessage, InviteState, LocalSession, Machine, Problem, Role, Snapshot, SpaceView, Tab, TeamView, Visibility } from '../types'
 
 // BEGIN GENERATED: inbox-i18n
 // Source: ui/templates/inbox-i18n.js — regenerate with python3 ui/build.py.
@@ -391,7 +391,7 @@ function autoOffReason(snap: Snapshot): string | null {
     : null
 }
 
-const VERSION = '0.10.2' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
+const VERSION = '0.10.3' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
 
 const snapAtom = atom({ plugin: 'agent-inbox', key: 'snap' } as const, null)
 const expandedAtom = atom({ plugin: 'agent-inbox', key: 'expanded' } as const, [])
@@ -407,6 +407,7 @@ const connAtom = atom({ plugin: 'agent-inbox', key: 'conn' } as const, null)
 const confirmKickAtom = atom({ plugin: 'agent-inbox', key: 'confirmKick' } as const, null)
 const modeHelpAtom = atom({ plugin: 'agent-inbox', key: 'modeHelp' } as const, false)
 const confirmDeskAtom = atom({ plugin: 'agent-inbox', key: 'confirmDesk' } as const, null)
+const inviteAtom = atom({ plugin: 'agent-inbox', key: 'invite' } as const, null)
 const spaceAtom = atom({ plugin: 'agent-inbox', key: 'space' } as const, null)
 const PREVIEW_LINES = 80
 const ACTIVE_S = 600 // a local session seen in the last 10 minutes counts as active
@@ -443,7 +444,8 @@ const live = {
   watch: null as { inbox: string; wake: string } | null,
   seen: null as (Look & { at: number }) | null,
   // The last invite message, kept out of $.state: it holds a code that works once.
-  invite: null as { role: string; text: string; copied: boolean } | null,
+  invite: null as string | null,
+  inviting: false,
 }
 
 function bridge($: EngineInterface, ...args: string[]): Promise<BridgeReply> {
@@ -1425,17 +1427,57 @@ export const register: Register = on => {
     const role = team?.me?.role ?? 'member'
     const roleTag = (r: Role) => (r === 'member' ? null : <Text size="caption" weight="semibold" color={r === 'master' ? 'claude' : 'suggestion'}>{r.toUpperCase()}</Text>)
 
+    // Making one asks the relay, which can take seconds. What happens is shown right below the button, not at the top.
+    const inviteState = await read($, inviteAtom)
+    const showInvite = (space: string | undefined, r: 'member' | 'admin', phase: InviteState['phase'], detail?: string) =>
+      update($, inviteAtom, () => ({ space: space ?? '', role: r, phase, ...(detail ? { detail } : {}) }))
+    const copyInvite = async (r: 'member' | 'admin', surface: typeof e.surface, space?: string) => {
+      if (live.invite === null) return
+      const copied = await $.ui.copy({ text: live.invite, surface })
+      await showInvite(space, r, copied.isCopied ? 'copied' : 'shown')
+    }
     const invite = async (r: 'member' | 'admin', surface: typeof e.surface, space?: string) => {
-      const reply = await runBridge($, ['invite', r, ...inSpace(space)])
-      if (!reply.ok) {
-        await fail($, 'relay', 'No invite made', why(reply))
-        return
+      if (live.inviting) return // each press would make one more code
+      live.inviting = true
+      live.invite = null
+      try {
+        await showInvite(space, r, 'making')
+        const reply = await runBridge($, ['invite', r, ...inSpace(space)])
+        if (!reply.ok) {
+          await showInvite(space, r, 'failed', why(reply))
+          await logProblem($, 'relay', 'No invite made', why(reply))
+          return
+        }
+        live.invite = (reply.invite as { message: string }).message
+        await copyInvite(r, surface, space)
+      } finally {
+        live.inviting = false
       }
-      const text = (reply.invite as { message: string }).message
-      const copied = await $.ui.copy({ text, surface })
-      live.invite = { role: r, text, copied: copied.isCopied }
-      if (copied.isCopied) await ok($, `Invite for a new ${r}${multi && space ? ` of ${space}` : ''} copied. Paste it to them; their coding agent can join with it.`)
       await refreshTeam($)
+    }
+    const inviteCard = (space?: string) => {
+      const s = inviteState
+      // After a reload of the plugin nothing is being made any more, and the message is gone.
+      if (!s || s.space !== (space ?? '') || (s.phase === 'making' && !live.inviting) || (s.phase === 'shown' && live.invite === null)) return null
+      const what = s.role === 'admin' ? 'Admin invite' : 'Invite'
+      return (
+        <Box key={keyIn('invite-card', space)} flexDirection="column" gap="xs" borderStyle="round" borderColor="subtle" paddingX="sm" paddingY="xs">
+          {s.phase === 'making' ? <Text>Making an invite…</Text>
+            : s.phase === 'failed' ? <Text color="error">⚠ No invite made: {s.detail}</Text>
+              : s.phase === 'copied' ? <Text color="success" weight="semibold">✓ {what} copied</Text>
+                : <Text size="footnote">Copying did not work here; copy the invite by hand:</Text>}
+          {s.phase === 'shown' ? <Text mono size="footnote">{live.invite}</Text> : null}
+          {s.phase === 'copied' || s.phase === 'shown'
+            ? <Text size="footnote" dimColor>Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.</Text> : null}
+          {s.phase === 'making' ? null : (
+            <Box flexDirection="row" gap="sm">
+              {live.invite !== null && s.phase !== 'failed'
+                ? <Button key={keyIn('invite-copy', space)} label="Copy again" plain onPress={press => void copyInvite(s.role, press.surface, space)} /> : null}
+              <Button key={keyIn('invite-done', space)} label="Done" plain dimColor onPress={() => { live.invite = null; void update($, inviteAtom, () => null) }} />
+            </Box>
+          )}
+        </Box>
+      )
     }
     const openWeb = async (space?: string) => {
       const r = await runBridge($, ['web', ...inSpace(space)])
@@ -1640,14 +1682,9 @@ export const register: Register = on => {
             roleTag(myRole))}
           {section(keyIn('relay', space), `Other machines · ${svOthers.length}`,
             <Box flexDirection="column" gap="xs">
+              {inviteCard(space)}
               {cur.relayError ? banner(keyIn('relay-banner', space), "Couldn't reach the relay", cur.relayError, null) : null}
               {svOthers.length === 0 && !cur.relayError ? <Text dimColor>No one has joined yet.</Text> : svOthers.map(m => machineCard(m))}
-              {live.invite && !live.invite.copied && (
-                <Box key={keyIn('invite-text', space)} flexDirection="column" gap="xs" borderStyle="round" borderColor="subtle" paddingX="sm" paddingY="xs">
-                  <Text size="footnote">Copying did not work here; copy the invite by hand:</Text>
-                  <Text mono size="footnote">{live.invite.text}</Text>
-                </Box>
-              )}
               {RANK[myRole] >= 2 && manageOpen ? manageBox(cur) : null}
             </Box>,
             RANK[myRole] >= 2 ? (

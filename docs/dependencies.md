@@ -39,7 +39,7 @@ See the [Windows host matrix](windows-agent-guide.md#what-works-on-windows-today
 
 | Choice | The person provides | The agent needs | Cost |
 |---|---|---|---|
-| Cloudflare Workers ([`server/relay-cloudflare`](../server/relay-cloudflare)) | a Cloudflare account; `npx wrangler login` once | Node 22.12+ and npm (wrangler 4, installed locally by `npm install`) | the free plan covers a small team |
+| Cloudflare Workers ([`server/relay-cloudflare`](../server/relay-cloudflare)) | a Cloudflare account; sign in once on the page `deploy.py` opens | Node 22.12+ and npm (wrangler 4, installed locally by `npm install`) | the free plan covers a small team |
 | Own Linux server ([`server/relay`](../server/relay)), e.g. EC2 | the server, SSH with sudo, one open TCP port (e.g. 8790) | on the server: Python 3.7+, systemd, openssl, iptables | the server |
 
 The self-hosted relay is one Python file with SQLite, run as a locked-down systemd service with its own user, its own

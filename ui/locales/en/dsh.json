@@ -43,7 +43,6 @@
   "No one (messages appear in every session)": "No one (messages appear in every session)",
   "Replace the current front desk? Its previous session will be notified.": "Replace the current front desk? Its previous session will be notified.",
   "Remove this machine? It will need a new invite to return.": "Remove this machine? It will need a new invite to return.",
-  "Copy invite": "Copy invite",
   "Open the web page": "Open the web page",
   "Open relay page": "Open relay page",
   "One line shown next to the session. Empty clears it.": "One line shown next to the session. Empty clears it.",
@@ -64,5 +63,12 @@
   "Agent Msg Inbox": "Agent Msg Inbox",
   "Unavailable": "Unavailable",
   "unknown error": "unknown error",
-  "HTTPS or localhost HTTP required": "HTTPS or localhost HTTP required"
+  "HTTPS or localhost HTTP required": "HTTPS or localhost HTTP required",
+  "Making an invite…": "Making an invite…",
+  "Invite copied": "Invite copied",
+  "Admin invite copied": "Admin invite copied",
+  "No invite made": "No invite made",
+  "Copying did not work here; copy the invite by hand:": "Copying did not work here; copy the invite by hand:",
+  "Copy again": "Copy again",
+  "Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.": "Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours."
 }

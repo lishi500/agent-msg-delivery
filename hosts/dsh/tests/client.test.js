@@ -104,7 +104,7 @@ test('DSH registers generated common and host strings in its native locale names
   assert.ok(dictionary.zh, 'DSH expects the native zh language id')
   assert.ok(!Object.hasOwn(dictionary, 'zh-CN'))
   assert.equal(binding.translate('delivery.manual'), 'Manual')
-  assert.equal(binding.translate('Copy invite'), 'Copy invite')
+  assert.equal(binding.translate('Invite copied'), 'Invite copied')
   const previous = binding.snapshot()
   let updates = 0
   const unsubscribe = binding.subscribe(() => updates++)
@@ -113,7 +113,7 @@ test('DSH registers generated common and host strings in its native locale names
   assert.equal(updates, 1)
   assert.equal(binding.translate('delivery.manual'), '手动')
   assert.equal(binding.translate('delivery.auto'), '自动')
-  assert.equal(binding.translate('Copy invite'), '复制邀请')
+  assert.equal(binding.translate('Invite copied'), '邀请已复制')
   assert.equal(binding.translate('Result unknown · not sent again'), '结果未知 · 不会重发')
   assert.equal(binding.translate('literal relay error'), 'literal relay error')
   assert.equal(binding.translate('toString'), 'toString')

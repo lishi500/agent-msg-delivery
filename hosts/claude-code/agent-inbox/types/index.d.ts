@@ -163,6 +163,9 @@ export type Problem = {
 /** The inbox could not be read (the poll failed): since when, how many polls in a row, and the last reason. */
 export type ConnState = { since: number; fails: number; detail: string }
 
+/** What the Invite button is doing. The message itself is never kept here: it holds a code. */
+export type InviteState = { space: string; role: 'member' | 'admin'; phase: 'making' | 'copied' | 'shown' | 'failed'; detail?: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'agent-inbox': {
@@ -185,6 +188,8 @@ declare module 'claude-code' {
       modeHelp: boolean
       /** A front desk pick that would replace the current holder, waiting for Replace or Cancel ('' = none). */
       confirmDesk: { threadId: string; label: string; space?: string; previous: string } | null
+      /** Team: the last press of Invite and what came of it, shown until Done; null = none. */
+      invite: InviteState | null
       /** Team: the space shown (several spaces); null = this session's space. */
       space: string | null
     }

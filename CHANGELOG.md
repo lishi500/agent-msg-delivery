@@ -3,6 +3,17 @@
 The project has one version for its releases. The core, each plugin and each relay also have their own, because they are
 updated one by one; `update.py` and `doctor.py` compare those.
 
+## Not released yet
+
+- **Invite** in the Claude Code (0.10.3), Cursor (0.4.4) and DeepSeek Harness (0.2.6) panels says that it is working, then
+  that the invitation was copied, right below the button. A second press while it works makes no second invitation.
+- **Cloudflare setup:** `deploy.py` opens the sign-in page itself and waits. A new account gets a `workers.dev` name of its
+  own when the shared one is taken.
+- **README and setup guide:** working as a team with a coordinator; agents make the invitation when you ask.
+- **Codex** (0.7.3): an open side tab keeps working after the panel was updated, and a read-failure warning goes away once
+  the inbox reads again.
+- **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
+
 ## 0.1.0 (first public release)
 
 Messages between agent sessions, on one machine or across machines.

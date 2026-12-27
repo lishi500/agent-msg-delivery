@@ -10,8 +10,8 @@ It installs wrangler in this folder if it is missing, deploys, makes the admin t
 secret, and waits until the relay answers with this version. The token stays in ~/.agent-msg-delivery/cloudflare-admin-token
 (-<space> for another relay), readable by you only; it is never printed. Safe to run again after a failure.
 
-A person does one thing: signs in to Cloudflare in the browser (`npx wrangler login`), when this script says so. An
-existing Worker is replaced only with --upgrade; its machines, messages and admin token are kept.
+A person does one thing: signs up for or signs in to Cloudflare, and allows it, on the page this script opens in their
+browser. An existing Worker is replaced only with --upgrade; its machines, messages and admin token are kept.
 """
 import argparse
 import os
@@ -20,6 +20,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -35,14 +36,16 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_NAME = 'agent-msg-relay'
 NODE = (22, 12)
 WAIT = 330      # a running relay may keep its old code for a few minutes after a deploy
+SIGN_IN_TRIES = 4   # wrangler waits two minutes for the browser; making a new account takes longer
 
 
 def run(args, **kw):
     """(exit code, output) of a program, its two outputs together."""
-    done = subprocess.run(args, cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          env=dict(os.environ, WRANGLER_SEND_METRICS='false', CI='1'),
-                          **(kw if 'input' in kw else dict(kw, stdin=subprocess.DEVNULL)))
-    return done.returncode, done.stdout.decode('utf-8', 'replace')
+    options = dict(cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                   env=dict(os.environ, WRANGLER_SEND_METRICS='false', CI='1'))
+    options.update(kw if 'input' in kw else dict(kw, stdin=subprocess.DEVNULL))
+    done = subprocess.run(args, **options)
+    return done.returncode, (done.stdout or b'').decode('utf-8', 'replace')
 
 
 def wrangler(*args, **kw):
@@ -102,10 +105,47 @@ def prepare():
         print('installing wrangler in %s ...' % HERE, flush=True)
         code, out = run([npm, 'ci', '--no-audit', '--no-fund'])
         need(code == 0, 'npm ci failed:\n' + out[-2000:])
+    sign_in()
+
+
+def signed_in():
     code, out = wrangler('whoami')
-    need(code == 0 and 'not authenticated' not in out,
-         'Not signed in to Cloudflare. The person runs this, signs in in the browser, and says when it is done:\n'
-         '    cd "%s"\n    npx wrangler login\nThen run this again.' % HERE)
+    return code == 0 and 'not authenticated' not in out
+
+
+def sign_in():
+    """Open Cloudflare's own page for the person, and wait until they allowed it there. Nothing is typed here."""
+    if signed_in():
+        return
+    print('Not signed in to Cloudflare. A page opens in the browser: THE PERSON signs in there (or signs up, it is free) '
+          'and clicks Allow.\nIf no page opens, they open the link below themselves. This waits up to %d minutes.'
+          % (2 * SIGN_IN_TRIES), flush=True)
+    for left in range(SIGN_IN_TRIES - 1, -1, -1):
+        start = time.time()
+        code, _ = wrangler('login', stdout=None, stderr=None)       # its link must be seen at once
+        if code == 0 and signed_in():
+            print('signed in to Cloudflare', flush=True)
+            return
+        if code and time.time() - start < 100:      # refused, or it cannot run here: a new page would not help
+            break
+        if left:
+            print('not signed in yet; a new page opens (the earlier one no longer counts)', flush=True)
+    raise SystemExit('Still not signed in to Cloudflare. Run this again when the person is ready, or they run:\n'
+                     '    cd "%s"\n    npx wrangler login' % HERE)
+
+
+def publish(name):
+    """wrangler deploy. A new account first needs a workers.dev name. For an agent, wrangler takes the `name` in the
+    package.json of the folder it runs in, the same for everyone who uses this script, so only one account in the world
+    can have it: then try once more from a folder with a name of its own."""
+    code, out = wrangler('deploy', '--name', name)
+    if code == 0 or 'Could not automatically register' not in out:
+        return code, out
+    own = 'agent-msg-' + secrets.token_hex(4)
+    print('new Cloudflare account: calling it %s.workers.dev (change it in the dashboard if you like)' % own, flush=True)
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / 'package.json').write_text(json.dumps({'name': own, 'private': True}), encoding='utf-8')
+        return wrangler('deploy', '--name', name, '--config', str(HERE / 'wrangler.jsonc'), cwd=folder)
 
 
 def deploy(name, upgrade):
@@ -117,7 +157,7 @@ def deploy(name, upgrade):
         raise SystemExit('There is already a Worker called %s on this account. If it is your relay, add --upgrade: its '
                          'machines and messages are kept. For a second relay, choose another --name.' % name)
     print('%s %s ...' % ('upgrading' if exists else 'deploying', name), flush=True)
-    code, out = wrangler('deploy', '--name', name)
+    code, out = publish(name)
     need(code == 0, 'wrangler deploy failed:\n%s\nA new Cloudflare account must open "Workers & Pages" in the dashboard '
          'once, to choose its workers.dev name.' % out[-2000:])
     found = re.search(r'https://%s\.[\w.-]+' % re.escape(name), out)
@@ -167,6 +207,9 @@ def main(argv=None):
     if opts.join:
         need(token, 'cannot join without the admin token: ask the master for an invite')
         join(url, token, opts.join, opts.space)
+        connector = token_path(DEFAULT_NAME).parent / 'core' / 'connector.py'
+        print('next: %s "%s" invite%s   (prints an invitation; show it to the user, who sends it on privately)'
+              % ('python' if os.name == 'nt' else 'python3', connector, ' --space ' + opts.space if opts.space else ''))
     elif token:
         print('next: %s "%s" --name %s --upgrade --join <machine name>   (joins this machine; the first one is the master)'
               % ('python' if os.name == 'nt' else 'python3', Path(__file__).resolve(), opts.name))

@@ -466,7 +466,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
   let snap = null, team = null, teamAt = 0, tab = 'inbox';
   let notice = null, problems = [], seenAt = 0, down = null;
   let confirmAuto = false, modeHelp = false, showOlder = false, delivering = false;
-  let picked = null, confirmKick = null, confirmDesk = null, inviteText = null, showHere = true;
+  let picked = null, confirmKick = null, confirmDesk = null, inviting = null, showHere = true;
   const expanded = new Set(), changing = new Set(), manageOpen = new Set(), files = new Map();
   let lastJson = '', autoIntent = 0, manualFence = false, modePending = false;
   const auto = () => (snap && snap.auto) || {state: 'off'};
@@ -725,17 +725,36 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
         m.sessions.length > 4 ? btn(all ? 'Show fewer' : 'Show all ' + m.sessions.length, () => { all ? expanded.delete('machine:' + key + ':' + m.name) : expanded.add('machine:' + key + ':' + m.name); draw(true); }, 'plain dim') : null);
     };
     const relay = (failTitle, action, args, success) => act('relay', failTitle, () => callTool('inbox_relay', {action, args, space: sp}), success);
+    // Making one asks the relay, which can take seconds. What happens is shown right below the button, not at the top.
+    const showInvite = state => { inviting = state && Object.assign({space: key}, state); draw(true); };
+    const copyInvite = async (r, text) => {
+      const epoch = generation, copied = await copy(text);
+      if (isCurrent(epoch)) showInvite({role: r, phase: copied ? 'copied' : 'shown', text});
+    };
     const invite = async r => {
+      if (inviting && inviting.phase === 'making') return; // each press would make one more code
       const epoch = generation;
+      showInvite({role: r, phase: 'making'});
       try {
         const out = await callTool('inbox_relay', {action: 'invite', args: [r], space: sp});
-        const text = out.invite.message;
-        const copied = await copy(text);
         if (!isCurrent(epoch)) return;
-        if (copied) { inviteText = null; ok('Invite for a new ' + r + (sp ? ' of ' + sp : '') + ' copied. Paste it to them; their coding agent can join with it.'); }
-        else { inviteText = text; draw(true); }
-      } catch (error) { if (isCurrent(epoch)) fail('relay', 'No invite made', error.message); }
+        await copyInvite(r, out.invite.message);
+      } catch (error) {
+        if (!isCurrent(epoch)) return;
+        inviting = {space: key, role: r, phase: 'failed', detail: error.message};
+        fail('relay', 'No invite made', error.message);
+      }
       if (isCurrent(epoch)) { teamAt = 0; loadTeam(); }
+    };
+    const inviteCard = () => {
+      if (!inviting || inviting.space !== key) return null;
+      const {role: r, phase, text, detail} = inviting, made = phase === 'copied' || phase === 'shown';
+      return h('div', {class: 'card' + (phase === 'failed' ? ' bad' : ''), role: 'status'},
+        phase === 'making' ? h('div', {}, 'Making an invite…') : phase === 'failed' ? h('div', {class: 'warn'}, '⚠ No invite made: ' + detail)
+          : phase === 'copied' ? h('b', {class: 'ok'}, '✓ ' + (r === 'admin' ? 'Admin invite' : 'Invite') + ' copied')
+            : [h('div', {class: 'foot'}, 'Copying did not work here; copy the invite by hand:'), h('pre', {}, text)],
+        made ? h('div', {class: 'foot dim'}, 'Send it privately to the other computer or teammate; they paste it to their coding agent. Works once, for 24 hours.') : null,
+        phase === 'making' ? null : h('div', {class: 'row'}, made ? btn('Copy again', () => copyInvite(r, text), 'plain') : null, btn('Done', () => showInvite(null), 'plain dim')));
     };
     const manage = () => h('div', {class: 'card'},
       h('div', {class: 'row'}, role === 'master' ? btn('Invite an admin', () => invite('admin'), 'plain') : null,
@@ -767,11 +786,11 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
         h('div', {class: 'foot trunc'}, h('span', {class: 'dim'}, 'Shared here: '), sharedHere.length ? h('span', {class: 'mono'}, sharedHere.map(s => s.name).join(' · ')) : h('span', {class: 'dim'}, 'none'))),
         role !== 'member' ? h('span', {class: 'tag ' + (role === 'master' ? 'accent' : 'info')}, role.toUpperCase()) : null),
       section('Other machines · ' + others.length, h('div', {class: 'col'},
+        inviteCard(),
         cur.relayError ? h('div', {class: 'card bad'}, h('b', {class: 'warn'}, "⚠ Couldn't reach the relay"), h('div', {class: 'foot mono dim'}, short(cur.relayError, 240))) : null,
         !others.length && !cur.relayError ? h('div', {class: 'dim'}, 'No one has joined yet.') : others.map(machine),
-        inviteText ? h('div', {class: 'card'}, h('div', {class: 'foot'}, 'Copying did not work here; copy the invite by hand:'), h('pre', {}, inviteText)) : null,
         RANK[role] >= 2 && isManaging ? manage() : null),
-        RANK[role] >= 2 ? h('div', {class: 'row'}, btn('Invite', () => invite('member'), 'primary'),
+        RANK[role] >= 2 ? h('div', {class: 'row'}, btn('Invite', () => invite('member'), 'primary', {disabled: !!inviting && inviting.phase === 'making'}),
           btn(isManaging ? 'Manage ▾' : 'Manage ▸', () => { isManaging ? manageOpen.delete(key) : manageOpen.add(key); draw(true); }, 'plain dim')) : null));
   };
 
@@ -816,7 +835,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
           h('span', {class: 'cap dim'}, new Date(p.at).toLocaleTimeString() + (p.count > 1 ? ' · ×' + p.count : ''))),
         h('div', {class: 'cap mono dim'}, short(p.detail, 400))))) : h('div', {class: 'dim'}, 'No problems so far.'),
         problems.length ? btn('Clear', () => { problems = []; draw(true); }, 'plain dim') : null),
-      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.3 · checks for messages every 3 seconds'),
+      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.4 · checks for messages every 3 seconds'),
         views.map(sv => h('div', {class: 'trunc'}, (multi() ? 'Space ' + sv.space + ': ' : 'Relay: ') + sv.relay + ' · as ' + sv.device + ' (' + ((sv.me && sv.me.role) || '?') + ')')),
         views.length ? null : h('div', {}, 'Not on a relay: messages only between sessions on this machine.'))));
   };
@@ -934,7 +953,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
     return;
   }
   rpc('ui/initialize', {
-    appInfo: {name: 'agent-inbox', version: '0.4.3'},
+    appInfo: {name: 'agent-inbox', version: '0.4.4'},
     appCapabilities: {availableDisplayModes: ['inline']},
     protocolVersion: '2026-01-26'
   }).then(result => {

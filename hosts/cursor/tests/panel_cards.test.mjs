@@ -32,7 +32,7 @@ class Element {
 const find = (root, pred) => root instanceof Element ? [root, ...root.children.flatMap(child => find(child, pred))].filter(pred) : [];
 const withClass = (root, name) => find(root, node => node.className.split(' ').includes(name));
 
-async function launch(_host, messages, {snapshotFields = {}, fetchResult, unaddressed = [], nativeMessage = () => ({}), standalone = false, sideKey, side = false, theme} = {}) {
+async function launch(_host, messages, {snapshotFields = {}, fetchResult, unaddressed = [], nativeMessage = () => ({}), standalone = false, sideKey, side = false, theme, clipboard} = {}) {
   const html = readFileSync(new URL('../panel.html', import.meta.url), 'utf8');
   const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
   const root = new Element('div');
@@ -67,7 +67,7 @@ async function launch(_host, messages, {snapshotFields = {}, fetchResult, unaddr
     const result = await resultFor(name, args);
     return {ok:true, status:200, json: async () => result.isError ? result : {structuredContent:result}};
   };
-  runInNewContext(script, {window, document, fetch, AbortController, URLSearchParams, TextEncoder,
+  runInNewContext(script, {window, document, navigator: {clipboard}, fetch, AbortController, URLSearchParams, TextEncoder,
     setInterval(fn) { intervals.push(fn); }, clearInterval() {},
     setTimeout(fn) { deadlines.set(++lastDeadline, fn); return lastDeadline; }, clearTimeout(id) { deadlines.delete(id); }});
   const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -112,6 +112,34 @@ test('Cursor validates the UTF-8 byte budget before calling the relay', async ()
 });
 
 const byButton = (root, title) => find(root, el => el.tagName === 'BUTTON' && el.textContent === title)[0];
+
+test('Invite says below the button that it is working, then that the invite was copied', async () => {
+  let release, asked = 0, works = true;
+  const copies = [];
+  const gate = new Promise(resolve => { release = resolve; });
+  const team = {spaces: [{space: 'team', device: 'my-machine', me: {role: 'master'}, machines: []}]};
+  const {root, settle} = await launch('cursor', [], {fetchResult: (name, args) => {
+    if (name === 'inbox_team') return {team};
+    if (name !== 'inbox_relay') return undefined;
+    asked++;
+    return gate.then(() => ({invite: {message: 'SECRET-' + args.args[0]}}));
+  }, clipboard: {writeText: async text => { if (!works) throw new Error('not allowed'); copies.push(text); }}});
+  byButton(root, 'Team').click(); await settle();
+  byButton(root, 'Invite').click(); await settle();
+  assert.match(root.textContent, /Making an invite…/);
+  byButton(root, 'Invite').click(); await settle();                      // an impatient second press
+  release(); await settle(); await settle();
+  assert.equal(asked, 1);
+  const card = () => find(root, el => el.role === 'status')[0];
+  assert.match(card().textContent, /✓ Invite copied.*Works once, for 24 hours/);
+  assert.doesNotMatch(root.textContent, /SECRET/);
+  works = false;
+  byButton(root, 'Copy again').click(); await settle();                  // the same invite, not another one
+  assert.match(card().textContent, /copy the invite by hand:SECRET-member/);
+  assert.deepEqual([copies, asked], [['SECRET-member'], 1]);
+  byButton(root, 'Done').click();
+  assert.equal(card(), undefined);
+});
 
 test('Cursor standalone panel fails closed without fetching or opening a listener', async () => {
   const {root, calls, intervals} = await launch('cursor', [], {standalone: true});
