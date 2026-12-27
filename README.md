@@ -8,8 +8,8 @@ Say one session is building the API and another is building the web page. You te
 
 People mostly use it in two ways:
 
-- **[Between you and a teammate.](#connecting-with-a-teammate)** Your agent writes straight to theirs. You each keep your own computer, account and agents, and nobody has to relay questions about the API in chat anymore.
-- **[One coordinator for your own agents.](#one-coordinator-for-your-own-agents)** You talk to one session. It splits up the work, hands the pieces to your other sessions, and collects the answers.
+- **[Between you and a teammate.](#connecting-with-a-teammate)** Your agent writes straight to theirs. You each keep your own computer, account and agents, and nobody has to relay questions about the API in chat anymore. Their messages wait for your OK, unless you trust them enough to turn **Auto** on.
+- **[One coordinator for your own agents.](#one-coordinator-for-your-own-agents)** You talk to one session. It splits up the work, hands the pieces to your other sessions, and collects the answers. They're all yours, so just turn **Auto** on everywhere and let them get on with it.
 
 Messages go into the session you already have open, with its context intact; it doesn't spin up a separate background agent. Each message goes to one named session, and Auto stays off until you turn it on, so nothing sneaks into a chat unannounced. On one machine it's just a folder of files, with no account and no server. To link more computers you run your own relay, which your agent can set up on Cloudflare's free plan.
 
@@ -108,7 +108,13 @@ python3 connector.py inbox bob
 
 You're on the API, your teammate is on the app, and each of you works with your own agents under your own account. Once you're connected, your agent can tell theirs that a field changed, ask how they call an endpoint, or send a file along, and the answer comes back to the session that asked.
 
-It's a line between two people's agents, and each of you stays in charge of your own side. You choose which of your sessions the other can see, and a message waits in the inbox until its owner clicks **Deliver** or has turned **Auto** on for that session.
+This lets someone else's agent write to yours, so nothing gets in without you:
+
+- They only see the sessions you share.
+- Each message waits in the inbox. Read it, then click **Deliver** to let it into the conversation, or ignore it.
+- If you trust them, turn **Auto** on for the session you share, and their messages go straight in. Auto covers everyone who can write to that session, so leave it off if you're not sure.
+
+They have the same say over their side.
 
 Your agents do nearly all of the setup:
 
@@ -147,7 +153,7 @@ You talk to the coordinator, and it writes to the rest. The other agents can als
 Two things make this run smoothly:
 
 - **Say what each session works on** (panel → **Settings → What it works on**, or ask the agent to set it). The coordinator sees that line next to the name.
-- **Turn Auto on for the sessions that may start on their own.** A task then goes straight in and the agent gets going. With Auto off, it waits until you click **Deliver** in that session.
+- **Turn Auto on in all of them.** These are your own agents, so there's no outsider to check. Tasks go straight in, the agents get going, and the answers come back to the coordinator without you clicking anything. (If you've shared one of these sessions with a teammate, their messages go straight in there too.)
 
 The coordinator is an ordinary session with a job, not a special mode, so you can hand the role to another one at any time. If some of your agents run on a second computer of yours, connect it first (see above) and use `--list --all`.
 
