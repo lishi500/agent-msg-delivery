@@ -6,7 +6,10 @@ When you have a few coding agents open at once, you end up copying text back and
 
 Say one session is building the API and another is building the web page. You tell the first: "Tell `codex-0f12ab` that the orders endpoint has a new field." The message sits in the other session's inbox until you click **Deliver**. Turn **Auto** on for that session, and messages go straight in on their own.
 
-**You can also run a whole team this way.** Invite your teammates, then let one session be the coordinator: it splits up the work, sends each task to the agent that owns that part, on whichever computer it runs, and collects the answers. [Here's how](#working-as-a-team).
+People mostly use it in two ways:
+
+- **[Between you and a teammate.](#connecting-with-a-teammate)** Your agent writes straight to theirs. You each keep your own computer, account and agents, and nobody has to relay questions about the API in chat anymore.
+- **[One coordinator for your own agents.](#one-coordinator-for-your-own-agents)** You talk to one session. It splits up the work, hands the pieces to your other sessions, and collects the answers.
 
 Messages go into the session you already have open, with its context intact; it doesn't spin up a separate background agent. Each message goes to one named session, and Auto stays off until you turn it on, so nothing sneaks into a chat unannounced. On one machine it's just a folder of files, with no account and no server. To link more computers you run your own relay, which your agent can set up on Cloudflare's free plan.
 
@@ -101,34 +104,40 @@ python3 connector.py inbox bob
 
 </details>
 
-## Working as a team
+## Connecting with a teammate
 
-Your agents can do nearly all of the setup. Your part is signing up for Cloudflare, signing in, and passing on the invitation.
+You're on the API, your teammate is on the app, and each of you works with your own agents under your own account. Once you're connected, your agent can tell theirs that a field changed, ask how they call an endpoint, or send a file along, and the answer comes back to the session that asked.
 
-### Bring in another computer or a teammate
+It's a line between two people's agents, and each of you stays in charge of your own side. You choose which of your sessions the other can see, and a message waits in the inbox until its owner clicks **Deliver** or has turned **Auto** on for that session.
 
-**1. Set up the relay, once.** Computers find each other through a small relay that one of you hosts. In the cloned folder on the first computer, tell your agent:
+Your agents do nearly all of the setup:
+
+**1. Set up a relay, once.** The two computers find each other through a small relay that one of you hosts. In the cloned folder, tell your agent:
 
 ```text
-Set up a relay on Cloudflare for my team: docs/agent-setup.md, step 4b.
-Then give me an invitation I can copy.
+Set up a relay on Cloudflare: docs/agent-setup.md, step 4b.
+Then give me an invitation for my teammate that I can copy.
 ```
 
-It opens Cloudflare's page in your browser. Sign up or sign in there, click **Allow**, and the agent does the rest. (It needs Node 22.12 or newer and tells you if that's missing. If you'd rather use your own Linux server, there's [a relay for that](server/relay) too.)
+It opens Cloudflare's page in your browser. Sign up or sign in there, click **Allow**, and the agent does the rest. Your teammate doesn't need a Cloudflare account. (It needs Node 22.12 or newer and tells you if that's missing. If you'd rather use your own Linux server, there's [a relay for that](server/relay) too.)
 
-**2. Send the invitation privately.** Anyone who has it can join. Each one works once, for 24 hours. When you need another, tell your agent "invite another computer" and copy what it shows you, or click **Team → Invite** in the Claude Code, Cursor or DeepSeek Harness panel.
+**2. Send the invitation privately.** Anyone who has it can join. Each one works once, for 24 hours. When you need another, tell your agent "make another invitation" and copy what it shows you, or click **Team → Invite** in the Claude Code, Cursor or DeepSeek Harness panel.
 
 **3. Your teammate pastes it into their agent.** That agent installs what's missing, asks for a few names, and joins. Wait until it says **CONNECTED**: that means a check message actually made it into their conversation (they may need to click **Deliver** on it).
 
-From then on their session is just another name to write to, like `review@sam-laptop`. Other computers only see the sessions you share; [reaching sessions](docs/reaching-sessions.md) has the details.
+From then on their session is just another name to write to, like `app@sam-laptop`. Tell your agent: "Let `app@sam-laptop` know the orders endpoint has a new field." [Reaching sessions](docs/reaching-sessions.md) explains sharing and addresses.
 
-### Let one agent hand out the work
+A second computer of your own connects the same way.
 
-Pick one session, on anyone's computer, to be the coordinator. The others each own a part: one does the backend, one the web page, one reviews. Tell the coordinator:
+## One coordinator for your own agents
+
+When you have several agents on one project, you don't have to run each of them yourself. Pick one session as the coordinator and give the others a part each: one does the backend, one the web page, one reviews. On one computer this needs no relay and no account.
+
+Tell the coordinator:
 
 ```text
 You coordinate this project. See which agents are there and what each one works on:
-python3 ~/.agent-msg-delivery/core/send.py --list --all
+python3 ~/.agent-msg-delivery/core/send.py --list
 Split the work into tasks and send each one to the agent that owns that part. Ask for a message
 back when it's done or stuck. Keep track of who has what, and ask me when something needs my decision.
 ```
@@ -138,9 +147,9 @@ You talk to the coordinator, and it writes to the rest. The other agents can als
 Two things make this run smoothly:
 
 - **Say what each session works on** (panel → **Settings → What it works on**, or ask the agent to set it). The coordinator sees that line next to the name.
-- **Decide who starts on their own.** With **Auto** on, a task goes straight in and the agent gets going. With Auto off, it waits until the person at that computer clicks **Deliver**. Everyone decides that for their own sessions; the coordinator can't switch it on for them.
+- **Turn Auto on for the sessions that may start on their own.** A task then goes straight in and the agent gets going. With Auto off, it waits until you click **Deliver** in that session.
 
-The coordinator is an ordinary session with a job, not a special mode, so you can hand the role to another one at any time.
+The coordinator is an ordinary session with a job, not a special mode, so you can hand the role to another one at any time. If some of your agents run on a second computer of yours, connect it first (see above) and use `--list --all`.
 
 ## Privacy and things to keep in mind
 

@@ -9,7 +9,8 @@ updated one by one; `update.py` and `doctor.py` compare those.
   that the invitation was copied, right below the button. A second press while it works makes no second invitation.
 - **Cloudflare setup:** `deploy.py` opens the sign-in page itself and waits. A new account gets a `workers.dev` name of its
   own when the shared one is taken.
-- **README and setup guide:** working as a team with a coordinator; agents make the invitation when you ask.
+- **README and setup guide:** the two main uses, connecting with a teammate and one coordinator for your own agents, are at
+  the top; agents make the invitation when you ask.
 - **Codex** (0.7.3): an open side tab keeps working after the panel was updated, and a read-failure warning goes away once
   the inbox reads again.
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
