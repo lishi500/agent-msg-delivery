@@ -13,6 +13,8 @@ updated one by one; `update.py` and `doctor.py` compare those.
   the top; agents make the invitation when you ask.
 - **Codex** (0.7.3): an open side tab keeps working after the panel was updated, and a read-failure warning goes away once
   the inbox reads again.
+- **Codex, no panel open:** a message is only taken out of waiting once Codex's app server answers. When that program cannot
+  start, or the computer crashes meanwhile, the message goes out later instead of ending as "result unknown".
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
 
 ## 0.1.0 (first public release)

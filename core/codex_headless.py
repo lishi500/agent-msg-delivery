@@ -4,9 +4,9 @@ Codex only lets an open, visible Inbox panel put a message into a conversation (
 polling, the connector does it through Codex's own thread queue, which is what Codex uses for follow-ups typed
 while a turn runs:
 
-1. reserve the message (pending -> submitting, mode "headless"); nothing is ever sent twice;
-2. `thread/queue/add` on a short-lived `codex app-server` (stdio JSON-RPC): the text joins that conversation's
-   queue, stored by Codex on disk. Accepted -> the message is submitted. A definite refusal -> back to pending
+1. start a short-lived `codex app-server` (stdio JSON-RPC), and only when it answers reserve the message (pending ->
+   submitting, mode "headless"); nothing is ever sent twice. A start that fails or hangs leaves the message pending;
+2. `thread/queue/add` on that app-server: the text joins that conversation's queue, stored by Codex on disk. Accepted -> the message is submitted. A definite refusal -> back to pending
    (nothing was queued), at most MAX_REFUSALS times, then unknown;
 3. open `codex://threads/wake/<thread>`: the Codex desktop app, which owns the conversation, resumes it and runs
    the queue (after the current turn, if one is running). It does not switch the window;
@@ -38,6 +38,7 @@ WAKE_GRACE = 90      # seconds a queued item may wait for the desktop app before
 CHECK = 15           # while more messages wait: seconds until the queue is looked at (no wake), a little longer each time
 CHECK_MAX = 60
 MAX_WAIT = 15 * 60   # longest pause between fallback checks while another process holds the conversation
+START_WAIT = 60      # seconds the app server may take to start and answer; then this try is given up
 TIMEOUT = 30 * 60    # one fallback turn may take this long
 MAX_REFUSALS = 3     # definite refusals in a row before a conversation is paused (its message stays pending)
 PAUSE = 30 * 60      # how long such a conversation is left alone; an open panel still delivers meanwhile
@@ -111,9 +112,13 @@ class AppServer:
                                      stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         self.replies, self.next, self.events = {}, 1, []
         threading.Thread(target=self._read, daemon=True).start()
-        self.call('initialize', {'clientInfo': {'name': 'agent-msg-delivery', 'title': None, 'version': '1'},
-                                 'capabilities': {'experimentalApi': True}})
-        self._send({'jsonrpc': '2.0', 'method': 'initialized'})
+        try:
+            self.call('initialize', {'clientInfo': {'name': 'agent-msg-delivery', 'title': None, 'version': '1'},
+                                     'capabilities': {'experimentalApi': True}})
+            self._send({'jsonrpc': '2.0', 'method': 'initialized'})
+        except Exception:
+            self.close()    # nobody else has this process yet
+            raise
 
     def _read(self):
         for line in self.proc.stdout:
@@ -127,8 +132,15 @@ class AppServer:
                 self.events.append(msg)
 
     def _send(self, msg):
-        self.proc.stdin.write((json.dumps(msg) + '\n').encode('utf-8'))
-        self.proc.stdin.flush()
+        # A process that does not read would block the write for good: it is stopped then, which ends the write.
+        stop = threading.Timer(self.wait, self.proc.kill)
+        stop.daemon = True
+        stop.start()
+        try:
+            self.proc.stdin.write((json.dumps(msg) + '\n').encode('utf-8'))
+            self.proc.stdin.flush()
+        finally:
+            stop.cancel()
 
     def call(self, method, params):
         i, self.next = self.next, self.next + 1
@@ -268,6 +280,34 @@ class HeadlessCodex:
                 self.log('codex headless: error %s (%s)' % (type(error).__name__, str(error)[:160]))
 
     # -- delivering ------------------------------------------------------------------------------------------
+    def _start(self, argv):
+        """An app server that answers, or an error after START_WAIT. Starting a process can itself hang (2026-12-28: a
+        driver was failing, no new process came up for 15 minutes until Windows crashed), and nothing can interrupt
+        that, so it happens on its own thread. One that comes up too late is closed again."""
+        box, lock, done = {}, threading.Lock(), threading.Event()
+
+        def start():
+            try:
+                server = self.server(argv)
+            except Exception as error:  # noqa: BLE001 - handed to the caller
+                box['error'] = error
+            else:
+                with lock:
+                    late = box.get('late')
+                    if not late:
+                        box['server'] = server
+                if late:
+                    server.close()
+            done.set()
+
+        threading.Thread(target=start, daemon=True).start()
+        done.wait(START_WAIT)
+        with lock:
+            if 'server' in box:
+                return box['server']
+            box['late'] = True
+        raise box.get('error') or TimeoutError('codex app-server did not start in %d s' % START_WAIT)
+
     def _deliver(self, store, thread, name, epoch, msg):
         try:
             argv = codex_command()
@@ -280,17 +320,26 @@ class HeadlessCodex:
                 if should_log:
                     self.log('codex headless: Codex CLI not found (set AGENT_MSG_DELIVERY_CODEX); cannot deliver to %s' % name)
                 return
+            # Started before the message is reserved: whatever happens to the start, or to this computer meanwhile, the
+            # message is still pending and goes out later.
+            try:
+                server = self._start(argv)
+            except Exception as error:  # noqa: BLE001 - not started: nothing was queued or reserved
+                pause = self._count_refusal(thread)
+                self.log('codex headless: %s for %s not queued (codex app-server did not start: %s); still pending%s' % (
+                    msg['id'], name, type(error).__name__,
+                    '; leaving %s alone for %d min' % (name, PAUSE // 60) if pause else ''))
+                return
             try:
                 held = store.reserve(msg['id'], thread, 'headless', epoch=epoch)
             except (Refused, StoreError) as error:
+                server.close()
                 self.log('codex headless: %s not reserved for %s: %s' % (msg['id'], name, error))
                 return
+            except BaseException:
+                server.close()
+                raise
             text = held['deliveryText']
-            try:
-                server = self.server(argv)
-            except Exception as error:  # noqa: BLE001 - not started: nothing was queued
-                self._unreserve(store, held['id'], thread, name, 'codex app-server did not start: %s' % type(error).__name__)
-                return
             try:
                 item = server.call('thread/queue/add', {
                     'threadId': thread, 'clientUserMessageId': str(uuid.uuid4()),
@@ -323,7 +372,7 @@ class HeadlessCodex:
             argv = codex_command()
             if not argv:
                 raise OSError('Codex CLI not found')
-            server = self.server(argv)
+            server = self._start(argv)
             pending = server.call('thread/queue/list', {'threadId': q['thread'], 'limit': 100})['data']
             if not any(i.get('id') == q['item'] for i in pending):
                 store.host_took(mid)
@@ -370,12 +419,17 @@ class HeadlessCodex:
             with self._lock:
                 self.fallback.pop(q['thread'], None)
 
-    def _unreserve(self, store, mid, thread, name, why):
+    def _count_refusal(self, thread):
+        """True when that was one too many in a row and the conversation is now left alone for a while."""
         with self._lock:
             self.refused[thread] = self.refused.get(thread, 0) + 1
             pause = self.refused[thread] >= MAX_REFUSALS
             if pause:
                 self.paused[thread], self.refused[thread] = time.time() + PAUSE, 0
+        return pause
+
+    def _unreserve(self, store, mid, thread, name, why):
+        pause = self._count_refusal(thread)
         try:
             store.unreserve_headless(mid, thread, why, max_refusals=None)
             self.log('codex headless: %s for %s not queued (%s); back to pending%s' % (

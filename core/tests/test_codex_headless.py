@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -106,6 +107,68 @@ class HeadlessTests(unittest.TestCase):
         adds = [c for c in FakeServer.calls if c[0] == 'thread/queue/add']
         self.assertEqual(len(adds), codex_headless.MAX_REFUSALS, 'paused after MAX_REFUSALS')
         self.assertEqual(self.woke, [])
+
+    def test_a_start_that_hangs_leaves_the_message_pending_and_the_next_try_delivers_it(self):
+        # 2026-12-28: no process could start for 15 minutes, then Windows crashed; the message had been reserved first
+        # and ended as "result unknown" without ever reaching Codex.
+        release, closed = threading.Event(), threading.Event()
+
+        class Stuck(FakeServer):
+            def __init__(self, argv):
+                release.wait(10)
+
+            def close(self):
+                closed.set()
+
+        m = self.store.add('peer', 'hello', to='cx')
+        self.h.server = Stuck
+        with patch.object(codex_headless, 'START_WAIT', 0.2):
+            self.tick()
+        self.assertEqual(self.msg(m['id'])['status'], 'pending')
+        self.assertFalse(self.h.busy)
+        self.assertTrue(any('still pending' in line for line in self.logs))
+        release.set()
+        self.assertTrue(closed.wait(5), 'one that comes up too late is closed')
+        self.assertEqual(FakeServer.calls, [])
+        self.h.server = FakeServer
+        self.tick()
+        self.assertEqual(self.msg(m['id'])['status'], 'submitted')
+        self.assertEqual(len(FakeServer.queues[THREAD]), 1)
+
+    def test_the_message_is_still_pending_while_the_app_server_starts(self):
+        seen, test = [], self
+
+        class Looks(FakeServer):
+            def __init__(self, argv):
+                seen.append(test.msg(m['id'])['status'])
+
+        m = self.store.add('peer', 'hello', to='cx')
+        self.h.server = Looks
+        self.tick()
+        self.assertEqual(seen, ['pending'])
+        self.assertEqual(self.msg(m['id'])['status'], 'submitted')
+
+    def test_starts_that_fail_pause_the_conversation(self):
+        class Broken(FakeServer):
+            def __init__(self, argv):
+                raise OSError('no')
+
+        m = self.store.add('peer', 'hello', to='cx')
+        self.h.server = Broken
+        self.tick(n=codex_headless.MAX_REFUSALS)
+        self.assertEqual(self.msg(m['id'])['status'], 'pending')
+        self.assertIn(THREAD, self.h.paused)
+
+    def test_a_server_that_does_not_read_cannot_block_the_write_for_good(self):
+        argv = [sys.executable, '-c', 'import time; time.sleep(60)']
+        with patch.object(codex_headless.AppServer, 'call', lambda *a: {}):
+            server = codex_headless.AppServer(argv, wait=1)
+        self.addCleanup(server.proc.stdout.close)
+        self.addCleanup(server.close)
+        begun = time.time()
+        with self.assertRaises(OSError):
+            server._send({'text': 'x' * 1_000_000})
+        self.assertLess(time.time() - begun, 20)
 
     def test_unanswered_add_is_unknown_and_never_resent(self):
         FakeServer.hang = True
