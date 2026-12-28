@@ -36,7 +36,8 @@ setup ends with the inbox open in front of them and a first message in it ([step
 - Never use `--dangerously-*` flags, never bypass a git hook, and do not restart or type into the user's other
   sessions. Tell the user what to restart.
 - When you test something by hand, point everything at a throwaway folder, so nothing reaches the real inbox or
-  relays: `AGENT_MSG_DELIVERY_HOME=<temp folder> AGENT_INBOX_RUNTIME=<temp folder>/inbox python3 ...`.
+  relays: `AGENT_MSG_DELIVERY_HOME=<temp folder> AGENT_INBOX_RUNTIME=<temp folder>/inbox python3 ...`. Never run `connect` or
+  `autostart install` that way: a computer has one login item, and they would point it at the throwaway folder.
 
 ## 1. Look first
 
@@ -80,8 +81,10 @@ Install only for the apps `doctor.py` found. Each one shows an Agent Msg Inbox p
 | Antigravity | `python3 hosts/antigravity/install.py` | turns the plugin and its sidecar on in Antigravity; Auto is per conversation, in its side panel or with `connector.py auto <session>` |
 | dsh | `dsh plugin --profile web add "file:$PWD/hosts/dsh"` | restarts dsh and opens a session; in the web page and the desktop app the inbox opens by itself the first time |
 
-Perplexity has no inbox panel: its messages go in through Perplexity's own CLI, and each one costs credits. Steps:
-[perplexity](../hosts/perplexity/README.md).
+**Perplexity is set up differently:** its plugins live in the user's account, not on this computer, and it has no inbox
+panel. Four things are the person's: installing Perplexity's CLI, `perplexity login`, `perplexity connect -C <work folder>`,
+and uploading the plugin file that `python3 hosts/perplexity/install.py` makes. Messages come in only with Auto on, and each
+one costs credits. `doctor.py` says which of these is missing. Steps: [perplexity](../hosts/perplexity/README.md).
 
 OpenCode, GitHub Copilot, WorkBuddy and Doubao Work can read an inbox too, and `doctor.py` does not look for them. Their
 steps are in the README of each folder: [opencode](../hosts/opencode/README.md), [copilot](../hosts/copilot/README.md),
@@ -314,6 +317,7 @@ may end there. Tell the user in plain words: "Restart <app>, open a conversation
 | Cursor | After the restart, the user types `/inbox`; the agent opens it in the side panel. |
 | Antigravity | The first turn after the install shows an **Open Agent Msg Inbox** link. Also: the user says "open the inbox" and clicks the link in the answer. |
 | dsh | By itself, once, in the right sidebar of the web page or the desktop app. In the terminal: `/inbox`. |
+| Perplexity | It has none. Instead, the user says in a session: "Connect this session to Agent Msg Delivery as `<name>`." The check message that then appears there is the proof. |
 
 **Then put something in it.** An empty panel explains nothing. Take the session's name from the top of the panel or from
 `send.py --list`, and send it a first message:
@@ -358,6 +362,7 @@ everything, take the plugins out first:
 | Cursor | delete `~/.cursor/plugins/local/agent-inbox` and the entries that name `agent-inbox` in `~/.cursor/hooks.json` |
 | Antigravity | turn the plugin off, then delete `~/.gemini/config/plugins/agent-inbox` |
 | dsh | `dsh plugin --profile web remove dsh-agent-inbox` |
+| Perplexity | the person removes it in Perplexity, under Plugins, and runs `perplexity device disconnect` |
 
 Take the lines about sending out of the agents' instructions too. Last, and only after asking, delete
 `~/.agent-msg-delivery`: it holds all messages.

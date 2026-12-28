@@ -39,6 +39,7 @@
 | Cursor | 输入 `/inbox`（每次重启 Cursor 后要再输一次） |
 | Antigravity | 说“打开收件箱”，再点回复里的链接 |
 | DeepSeek Harness | 右侧边栏的 **鸿雁** 标签页 |
+| Perplexity | 没有面板，信直接出现在对话里（[安装步骤](hosts/perplexity/README.md)） |
 
 面板最上面写的就是当前会话的名字。
 

@@ -39,6 +39,7 @@ Only this computer for now, no relay.
 | Cursor | type `/inbox` (you'll need to run this again after restarting Cursor) |
 | Antigravity | say "open the inbox" and click the link |
 | DeepSeek Harness | open the **Agent Msg Inbox** tab in the right sidebar |
+| Perplexity | it has no panel; messages show up right in the session ([setup](hosts/perplexity/README.md)) |
 
 You'll see the session's name at the top of the panel.
 

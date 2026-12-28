@@ -57,6 +57,28 @@ class Doctor(unittest.TestCase):
         self.assertIn('joined https://agent-msg-team.example.workers.dev as mac', r['relay']['detail'])
         self.assertEqual(sorted(str(p) for p in home.rglob('*')), before)  # no spaces folder, no inbox state
 
+    def test_perplexity_names_the_one_step_that_is_missing(self):
+        sys.path.insert(0, str(CORE))
+        from doctor import perplexity
+        fake = Path(self.tmp.name) / 'fake.py'
+        fake.write_text('import json, os, sys\nprint(json.dumps(json.loads(os.environ["FAKE"])[sys.argv[2]]))\n')
+        mine, other = {'skills': [{'name': 'agent-msg-delivery:agent-inbox'}]}, {'skills': [{'name': 'my-agent-inbox-notes'}]}
+        on, off = {'state': 'connected', 'email': 'someone@example.com'}, {'state': 'disconnected'}
+        for skills, device, status, who, said in (
+                ({'code': 'sign_in_required'}, off, 'todo', 'person', 'perplexity login'),
+                (mine, off, 'todo', 'person', 'perplexity connect'),
+                (other, on, 'todo', 'agent', 'install.py'),
+                ({'code': 'service_unavailable'}, on, 'warn', 'agent', 'perplexity doctor'),
+                ([], on, 'warn', 'agent', 'perplexity doctor'),
+                (mine, on, 'ok', 'agent', 'None')):
+            with patch.dict(os.environ, FAKE=json.dumps({'skills': skills, 'status': device})):
+                found = perplexity([sys.executable, str(fake)])
+            self.assertEqual((found[0], found[3]), (status, who), found)
+            self.assertIn(said, str(found[2]))
+            self.assertNotIn('example.com', str(found))
+        self.assertEqual(perplexity([str(fake) + '-gone'])[0], 'warn')
+        self.assertEqual(perplexity([str(fake) + '-gone'], offline=True)[0], 'info')
+
     def test_the_gemini_cli_alone_is_not_antigravity(self):
         (Path(self.env['HOME']) / '.gemini').mkdir()
         self.assertNotIn('Antigravity plugin', self.doctor())

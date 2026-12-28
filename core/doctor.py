@@ -57,6 +57,39 @@ def claude_executable(win=WIN, env=None):
     return str(winner) if winner is not None else None
 
 
+def perplexity(cli, offline=False, timeout=20):
+    """What is missing until Perplexity can take messages: (status, detail, fix, who). Its plugins are in the account, so its
+    CLI has to say what is there. Nothing it prints is shown: that has the account's email in it."""
+    import subprocess
+    import perplexity_cli
+
+    def ask(*args):
+        try:
+            r = subprocess.run(cli + list(args) + ['--json'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=timeout, env=perplexity_cli.environment(),
+                               **({'creationflags': subprocess.CREATE_NO_WINDOW} if WIN else {}))
+            data = json.loads(r.stdout.decode('utf-8', 'replace'))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    if offline:
+        return 'info', 'its CLI is here (sign-in and plugin not checked: --offline)', None, 'agent'
+    skills = ask('computer', 'skills')
+    if skills.get('code') == 'sign_in_required':
+        return 'todo', 'its CLI is here, but not signed in (a sign-in ends after 30 days)', 'the person runs: perplexity login', 'person'
+    if not isinstance(skills.get('skills'), list):
+        return 'warn', 'its CLI does not say which plugins the account has', 'perplexity doctor', 'agent'
+    if ask('device', 'status').get('state') != 'connected':
+        return ('todo', 'signed in, but Perplexity may not use this computer, so its sessions cannot answer',
+                'the person runs: perplexity connect -C <work folder>', 'person')
+    if not any(isinstance(s, dict) and str(s.get('name')).split(':')[-1] == 'agent-inbox' for s in skills['skills']):
+        return ('todo', 'connected, but the plugin is not in the account',
+                '%s "%s"   (then the person uploads the file in Perplexity, under Plugins)' % (PY, repo('hosts/perplexity/install.py')),
+                'agent')
+    return 'ok', 'signed in, this computer connected, plugin in the account', None, 'agent'
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -236,10 +269,11 @@ def run_checks(offline=False):
               None if done else '%s "%s"   (then the person turns the plugin and its sidecar on)' % (PY, repo('hosts/antigravity/install.py')))
     import perplexity_cli
     found = perplexity_cli.cli()
-    if found or (hdir / '.perplexity').exists():
-        check(out, 'Perplexity', 'info' if found else 'todo', 'its CLI is here; sign-in and plan are not looked at' if found else
-              'Perplexity found, but not its CLI, which carries the messages',
-              None if found else 'the person installs the CLI and signs in: see %s' % repo('hosts/perplexity/README.md'), 'person')
+    if found:
+        check(out, 'Perplexity', *perplexity(found, offline))
+    elif (hdir / '.perplexity').exists():
+        check(out, 'Perplexity', 'todo', 'Perplexity found, but not its CLI, which carries the messages',
+              'the person installs the CLI and signs in: see %s' % repo('hosts/perplexity/README.md'), 'person')
     if shutil.which('dsh'):
         check(out, 'dsh plugin', 'info', 'dsh found; check with: dsh plugin --profile web list',
               'dsh plugin --profile web add "file:%s"' % repo('hosts/dsh'))
