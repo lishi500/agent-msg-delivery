@@ -596,6 +596,8 @@ class Store:
             return s['link']
         if (s.get('host') or 'codex') == 'codex':
             return 'codex://threads/%s' % thread_id
+        if s.get('host') == 'perplexity':
+            return 'https://www.perplexity.ai/computer/tasks/%s' % thread_id
         return None
 
     @staticmethod
@@ -2049,9 +2051,10 @@ class Store:
                             state['autoEpoch'][thread_id] = auto['epoch'] = epoch
                         auto['consumerHeartbeat'] = now
                         changes.add('codex-consumer-heartbeat')
-                elif auto_consumer is True and host in ('antigravity', 'cursor') and self._heartbeat_due(auto.get('consumerHeartbeat'), now):
+                elif auto_consumer is True and host in ('antigravity', 'cursor', 'perplexity') and self._heartbeat_due(auto.get('consumerHeartbeat'), now):
                     # Antigravity: its sidecar's worker, which looked the conversation up in the app. Cursor: the listener of
                     # the chat, or the bar in it. The hooks alone, or a page beside the chat, bring nothing into an idle one.
+                    # Perplexity: the connector follows a turn there; the next message goes in when it ends.
                     auto['consumerHeartbeat'] = auto['heartbeat'] = now
                     session['lastSeen'] = now
                     changes.add('%s-consumer-heartbeat' % host)
@@ -2192,6 +2195,12 @@ class Store:
             beat = stamp(auto.get('consumerHeartbeat'))
             ttl, why = CLAUDE_CONSUMER_TTL, ('Cursor is closed, or /inbox was not run in this chat since Cursor started; until then '
                                              'its messages arrive only when a turn ends there')
+        elif host == 'perplexity':
+            beat = stamp(auto.get('consumerHeartbeat'))
+            ttl = CLAUDE_CONSUMER_TTL
+            why = s.get('hostProblem') or 'the connector starts a turn there for each message'
+            if beat is None or s.get('hostProblem'):
+                return {'consumer': 'none', 'lastPollAt': beat, 'reason': why}
         else:
             return {'consumer': 'unknown', 'lastPollAt': stamp(s.get('lastSeen')),
                     'reason': 'its record does not say which app it is in, so nothing delivers its messages; fix: '
@@ -2431,13 +2440,13 @@ class Store:
                 if msg.get('noAuto'):
                     raise Refused('message was ignored and restored; deliver it by hand')
             elif mode == 'headless':
-                # The connector runs one Codex turn on this thread itself (codex exec resume), for a Codex
-                # session that has Auto on but no Inbox panel open. Needs Auto on and the current epoch; no panel.
+                # The connector hands it over itself: to Codex's queue for a session that has Auto on but no Inbox panel
+                # open, or with Perplexity's CLI. Needs Auto on and the current epoch; no panel.
                 auto = state['auto'].get(thread_id)
                 if not to:
                     raise Refused('unaddressed messages are never sent automatically')
-                if (state['sessions'].get(thread_id) or {}).get('host') != 'codex':
-                    raise Refused('headless delivery is only for Codex sessions')
+                if (state['sessions'].get(thread_id) or {}).get('host') not in ('codex', 'perplexity'):
+                    raise Refused('headless delivery is only for Codex and Perplexity sessions')
                 if not auto or auto.get('state', 'active') != 'active' or auto.get('nativeLease'):
                     raise Refused('Auto is not on for this session')
                 if epoch != auto['epoch']:
@@ -2546,8 +2555,22 @@ class Store:
             self._write(self.inbox, msgs)
             return True
 
+    def set_host_problem(self, thread_id, why):
+        """Why the connector cannot hand messages to this session at the moment (None: it can). True if that changed."""
+        with self._locked():
+            _, state = self._load()
+            s = state['sessions'].get(thread_id)
+            if s is None or s.get('hostProblem') == why:
+                return False
+            if why:
+                s['hostProblem'] = str(why)[:200]
+            else:
+                s.pop('hostProblem', None)
+            self._save_state(state)
+            return True
+
     def unreserve_headless(self, message_id, thread_id, reason, *, max_refusals=3, now=None):
-        """A headless Codex delivery that Codex definitely refused before anything was queued goes back to pending
+        """A headless delivery that the app definitely refused before anything was queued goes back to pending
         (nothing reached the conversation, so it cannot arrive twice). After `max_refusals` it becomes unknown;
         max_refusals=None: it always goes back to pending."""
         now = time.time() if now is None else now

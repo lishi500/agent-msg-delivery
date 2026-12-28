@@ -648,6 +648,8 @@ def check(store, args, state, now, out=print):
                     r['link'], ' after the blank page' if last >= since[r['threadId']] else '')
             else:
                 r['action'] = 'wake failed (could not open the link)'
+        elif args.wake and r['host'] == 'perplexity':
+            r['action'] = 'the connector hands it over with the Perplexity CLI: %s' % r['reason']
         elif args.wake and r['host'] == 'codex':
             r['action'] = 'the connector queues it in Codex and wakes the Codex app (no panel needed)'
         elif args.wake:

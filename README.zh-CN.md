@@ -163,6 +163,7 @@ python3 ~/.agent-msg-delivery/core/send.py --list
 | Cursor | 支持旧版 Agents 窗口；新版还没测 | 支持新版 Agents 窗口 |
 | Antigravity（桌面版） | 支持 | 支持 |
 | DeepSeek Harness | 支持 | 支持（网页版和桌面版） |
+| Perplexity | 新做的，还没在真实应用里试过 | 新做的，能用；没有收件箱面板，每封信都会消耗 credits |
 | OpenCode、GitHub Copilot | 实验性，投递测过 | 实验性，只有自动化测试 |
 | 豆包、WorkBuddy | 实验性；豆包的面板和投递测过，WorkBuddy 只有对话内的面板 | 实验性，只有自动化测试 |
 

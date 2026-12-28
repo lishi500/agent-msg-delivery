@@ -24,6 +24,7 @@ Startup folder using `pythonw` (Windows), a systemd user unit (Linux).
 | Cursor | 3.30 (macOS), 3.35.19 (Windows) | `/usr/bin/python3` on macOS, or `install.py --python` | macOS with the older Agents Window; Windows with the new one |
 | Antigravity | 2.29 | the person turns the plugin and its sidecar on | macOS with app 2.43.1; Windows with app 2.43.0, reminders also with `agy` 1.6.1 |
 | dsh | 0.2.1-rc.5 | Node 20+, the `web` profile | macOS; Windows with 0.2.2-rc.5 (also the desktop app) |
+| Perplexity | CLI 2026.12.27 (Windows) | a plan with the CLI, signed in, and this computer connected (`perplexity connect`) | Windows; macOS and Linux only by automated tests |
 
 See the [Windows host matrix](windows-agent-guide.md#what-works-on-windows-today-and-what-does-not) for per-host platform support and remaining acceptance tests. Where the native panel is not available, there is only an address (`connector.py register <name>`, read with `connector.py inbox`), and no conversation gets its messages.
 

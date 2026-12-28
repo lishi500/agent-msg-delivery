@@ -1,0 +1,4 @@
+{
+  "name": "agent-msg-delivery",
+  "description": "Work with the user's other agent sessions (Claude Code, Codex, Cursor and others): take tasks and messages from them, answer them, and write to them. For sessions that run on the user's own computer."
+}

@@ -80,6 +80,9 @@ Install only for the apps `doctor.py` found. Each one shows an Agent Msg Inbox p
 | Antigravity | `python3 hosts/antigravity/install.py` | turns the plugin and its sidecar on in Antigravity; Auto is per conversation, in its side panel or with `connector.py auto <session>` |
 | dsh | `dsh plugin --profile web add "file:$PWD/hosts/dsh"` | restarts dsh and opens a session; in the web page and the desktop app the inbox opens by itself the first time |
 
+Perplexity has no inbox panel: its messages go in through Perplexity's own CLI, and each one costs credits. Steps:
+[perplexity](../hosts/perplexity/README.md).
+
 OpenCode, GitHub Copilot, WorkBuddy and Doubao Work can read an inbox too, and `doctor.py` does not look for them. Their
 steps are in the README of each folder: [opencode](../hosts/opencode/README.md), [copilot](../hosts/copilot/README.md),
 [workbuddy](../hosts/workbuddy/README.md), [doubao-work](../hosts/doubao-work/README.md).

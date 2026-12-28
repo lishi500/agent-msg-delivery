@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 REPO = HERE.parent if (HERE.parent / 'hosts').is_dir() and (HERE / 'install.py').exists() else None
 CORE_FILES = ('inbox_store.py', 'send.py', 'notify.py', 'relay_client.py', 'connector.py', 'autostart.py', 'doctor.py',
               'cli_encoding.py', 'onboarding.py', 'connector_health.py', 'health_watch.py', 'local_forward.py',
-              'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'observe.py', 'connect.py')
+              'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'perplexity_cli.py', 'observe.py', 'connect.py')
 WIN = os.name == 'nt'
 PY = 'python' if WIN else 'python3'
 APPS = Path(os.environ.get('AGENT_MSG_DELIVERY_APPS_DIR') or '/Applications')  # macOS apps (another folder for tests)
@@ -234,6 +234,12 @@ def run_checks(offline=False):
         check(out, 'Antigravity plugin', 'ok' if done else 'todo', 'copied (the person turns it and its sidecar on in Antigravity)'
               if done else 'Antigravity found, Agent Msg Inbox not installed',
               None if done else '%s "%s"   (then the person turns the plugin and its sidecar on)' % (PY, repo('hosts/antigravity/install.py')))
+    import perplexity_cli
+    found = perplexity_cli.cli()
+    if found or (hdir / '.perplexity').exists():
+        check(out, 'Perplexity', 'info' if found else 'todo', 'its CLI is here; sign-in and plan are not looked at' if found else
+              'Perplexity found, but not its CLI, which carries the messages',
+              None if found else 'the person installs the CLI and signs in: see %s' % repo('hosts/perplexity/README.md'), 'person')
     if shutil.which('dsh'):
         check(out, 'dsh plugin', 'info', 'dsh found; check with: dsh plugin --profile web list',
               'dsh plugin --profile web add "file:%s"' % repo('hosts/dsh'))

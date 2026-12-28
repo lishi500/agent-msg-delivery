@@ -173,6 +173,7 @@ The coordinator is an ordinary session with a job, not a special mode, so you ca
 | Cursor | Supported in the older Agents Window; the new one is not tested yet | Supported in the new Agents Window |
 | Antigravity (desktop app) | Supported | Supported |
 | DeepSeek Harness | Supported | Supported (web profile and desktop app) |
+| Perplexity | New, not tried in the real app yet | New, works; no inbox panel, each message costs credits |
 | OpenCode, GitHub Copilot | Experimental; delivery tested | Experimental; automated tests only |
 | Doubao Work, WorkBuddy | Experimental; panel and delivery tested in Doubao Work, inline panel only in WorkBuddy | Experimental; automated tests only |
 

@@ -5,6 +5,9 @@ updated one by one; `update.py` and `doctor.py` compare those.
 
 ## Not released yet
 
+- **Perplexity** (new, tried on Windows): a Perplexity Computer session can take work from your other
+  agents and answer them. Its messages go in through Perplexity's own CLI; each one costs credits. See
+  [hosts/perplexity](hosts/perplexity/README.md).
 - **Invite** in the Claude Code (0.10.3), Cursor (0.4.5) and DeepSeek Harness (0.2.6) panels says that it is working, then
   that the invitation was copied, right below the button. A second press while it works makes no second invitation.
 - **Cloudflare setup:** `deploy.py` opens the sign-in page itself and waits. A new account gets a `workers.dev` name of its

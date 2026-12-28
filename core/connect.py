@@ -21,7 +21,10 @@ import inbox_store
 from relay_client import RelayClient, RelayError, check_url, home as relay_home, load_spaces, pick_space
 
 CHECK_SENDER = 'connection-check'
-APPS = {'claude': 'Claude Code', 'codex': 'Codex', 'cursor': 'Cursor', 'antigravity': 'Antigravity', 'dsh': 'DeepSeek Harness'}
+APPS = {'claude': 'Claude Code', 'codex': 'Codex', 'cursor': 'Cursor', 'antigravity': 'Antigravity', 'dsh': 'DeepSeek Harness',
+        'perplexity': 'Perplexity'}
+# Set by the app for the commands its agent runs.
+SESSION_VARIABLES = (('CLAUDE_CODE_SESSION_ID', 'claude'), ('CODEX_THREAD_ID', 'codex'), ('PERPLEXITY_TASK_ID', 'perplexity'))
 OPEN_INBOX = {
     'claude': 'it is there in every session started after the plugin was installed. If the plugin is missing, install it '
               '(docs/agent-setup.md, step 3); then the user starts a NEW session, and the agent there runs this command',
@@ -46,11 +49,10 @@ def tool(script):
 
 
 def conversations(environ=None):
-    """The Claude Code or Codex conversations this command runs in, from the variables those apps set: [(id, app)].
+    """The Claude Code, Codex or Perplexity conversations this command runs in, from the variables those apps set: [(id, app)].
     Two when one of them started the other."""
     environ = os.environ if environ is None else environ
-    return [(environ[var], app) for var, app in (('CLAUDE_CODE_SESSION_ID', 'claude'), ('CODEX_THREAD_ID', 'codex'))
-            if environ.get(var)]
+    return [(environ[var], app) for var, app in SESSION_VARIABLES if environ.get(var)]
 
 
 def again(name, space=None, extra=''):
@@ -146,6 +148,9 @@ def step_conversation(store, name, opts, cfg, publish):
                               'runs in' % name,
                            'open the Agent Msg Inbox of this conversation (%s). Then run this command with the name shown at '
                            'the top of it, or with --session <that name> to give it the name %s' % (OPEN_INBOX[None], name))
+    if app == 'perplexity' and thread not in rows:  # no panel there: the connector reaches the session by its ID
+        store.snapshot(thread, host='perplexity')
+        rows = {s['threadId']: s for s in store.sessions()}
     if thread not in rows or store.is_address(thread):
         raise NotConnected(3, 'this %s conversation has no Agent Msg Inbox yet, so nothing can deliver to it' % APPS.get(app, 'app\'s'),
                            'open the inbox: %s' % OPEN_INBOX.get(app, OPEN_INBOX[None]))
@@ -189,6 +194,9 @@ def step_check(store, name, thread, cfg):
     if link['auto']:
         todo = ('end your turn now; Auto lets the check message in when the conversation is idle. Until you see it, tell the '
                 'user that the connection is NOT ready')
+    elif store.status(thread)['host'] == 'perplexity':
+        todo = ('ask the user whether messages may come in by themselves: each one starts a turn here and costs Perplexity '
+                'credits. After a yes, run this command with --auto. There is no inbox panel in Perplexity')
     else:
         todo = ('ask the user to open the Agent Msg Inbox of this conversation and press Deliver on the check message (or turn '
                 'Auto on there, which lets later messages in without asking), then end your turn')

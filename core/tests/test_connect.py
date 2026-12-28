@@ -45,7 +45,8 @@ class Connect(unittest.TestCase):
         env = dict(os.environ, AGENT_MSG_DELIVERY_HOME=str(home), AGENT_INBOX_RUNTIME=str(home / 'inbox'), HOME=str(home),
                    USERPROFILE=str(home), APPDATA=str(home / 'appdata'), XDG_CONFIG_HOME=str(home / 'config'),
                    AGENT_MSG_DELIVERY_NO_NOTIFY='1', AGENT_MSG_DELIVERY_NO_CODEX_HEADLESS='1', POC_RUNTIME_DIR='',
-                   AGENT_MSG_DELIVERY_RELAY_CONFIG='', CLAUDE_CODE_SESSION_ID='', CODEX_THREAD_ID='')
+                   AGENT_MSG_DELIVERY_RELAY_CONFIG='', CLAUDE_CODE_SESSION_ID='', CODEX_THREAD_ID='',
+                   PERPLEXITY_TASK_ID='')
         # A login item that is already there, so that nothing here installs a real one.
         path = subprocess.run([sys.executable, '-c', 'import sys;sys.path.insert(0,sys.argv[1]);import autostart;'
                                'print(autostart.target_path())', str(CORE)], env=env, capture_output=True, encoding='utf-8').stdout.strip()

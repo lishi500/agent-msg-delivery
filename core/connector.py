@@ -559,6 +559,7 @@ class Waker:
         self.last = 0.0
         self.reported = set()
         self.codex = None
+        self.perplexity = None
         self.observed = 0.0
 
     def tick(self, store):
@@ -582,6 +583,10 @@ class Waker:
                 import codex_headless
                 self.codex = codex_headless.HeadlessCodex(log=log, log_dir=Path(store.root).parent / 'codex-headless')
             self.codex.tick(store, now)
+            if self.perplexity is None:
+                import perplexity_cli
+                self.perplexity = perplexity_cli.Perplexity(Path(store.root).parent / 'perplexity', log=log)
+            self.perplexity.tick(store, now)
             self.observe(store, now)
             names = {r['threadId'] for r in stuck}
             for line in lines:
@@ -852,12 +857,12 @@ def sessions_command(opts, p):
     store = inbox_store.Store(runtime)
     if opts.cmd == 'bind':
         thread, host = opts.thread, opts.host
-        for var, h in (('CLAUDE_CODE_SESSION_ID', 'claude'), ('CODEX_THREAD_ID', 'codex')):
+        for var, h in connect.SESSION_VARIABLES:
             if os.environ.get(var) and (not thread or thread == os.environ[var]):
                 thread, host = os.environ[var], host or h
                 break
         if not thread:
-            p.error('bind needs --thread, or run it inside the session ($CLAUDE_CODE_SESSION_ID / $CODEX_THREAD_ID)')
+            p.error('bind needs --thread, or run it inside the session ($CLAUDE_CODE_SESSION_ID / $CODEX_THREAD_ID / $PERPLEXITY_TASK_ID)')
         sp = space_option(store, opts, True)
         if not host and not next((x.get('host') for x in store.sessions() if x['threadId'] == thread), None):
             p.error('which app is session %s in? Add --host claude or --host codex: without it nothing would deliver '
@@ -931,8 +936,8 @@ def sessions_command(opts, p):
             raise inbox_store.Refused('no session named %r' % opts.session)
         if opts.cmd == 'auto':
             # The other hosts have this switch only in their own panel.
-            if store.status(t)['host'] != 'antigravity':
-                raise inbox_store.Refused('auto is for Antigravity conversations; %s has the switch in its own Inbox panel' % opts.session)
+            if store.status(t)['host'] not in ('antigravity', 'perplexity'):
+                raise inbox_store.Refused('auto is for Antigravity and Perplexity conversations; %s has the switch in its own Inbox panel' % opts.session)
             if opts.off:
                 store.disable_auto(t)
                 print('%s: Auto off; new messages wait' % opts.session)
@@ -1063,8 +1068,8 @@ def main(argv=None):
     bd = sub.add_parser('bind', help='make THIS host session the one called <name>: an old holder becomes <name>-old '
                                      '(unshared, Auto off), its pending messages move here, then share and Auto on')
     bd.add_argument('session', metavar='name')
-    bd.add_argument('--thread', help='the session ID to bind (default: $CLAUDE_CODE_SESSION_ID, then $CODEX_THREAD_ID)')
-    bd.add_argument('--host', help='claude or codex (default: from the environment variable that gave the ID)')
+    bd.add_argument('--thread', help='the session ID to bind (default: $CLAUDE_CODE_SESSION_ID, $CODEX_THREAD_ID, then $PERPLEXITY_TASK_ID)')
+    bd.add_argument('--host', help='claude, codex or perplexity (default: from the environment variable that gave the ID)')
     bd.add_argument('--local', action='store_true', help='do not share it with other machines')
     bd.add_argument('--manual', action='store_true', help='leave Auto off')
     rl = sub.add_parser('release', help='give a name back: unshare, drop its front desk, Auto off, delete the registration')

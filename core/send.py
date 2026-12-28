@@ -243,7 +243,9 @@ else:
                 print('  target is BUSY in a turn: %d message(s) already handed to it (oldest %dm ago) and are taken '
                       'when that turn ends; this one is #%d in line. It is polling; nothing is lost.' % (
                           len(handed), (now - first) // 60, ahead + 1))
-            if view['consumer'] == 'none':
+            if view['consumer'] != 'live' and auto and (state['sessions'].get(msg['to']) or {}).get('host') == 'perplexity':
+                print('  %s is a Perplexity session: %s.' % (msg['toName'], view['reason']))
+            elif view['consumer'] == 'none' and (state['sessions'].get(msg['to']) or {}).get('host') != 'perplexity':
                 kind = ('an Antigravity conversation with Auto off; Antigravity only shows its user that a message waits'
                         if (state['sessions'].get(msg['to']) or {}).get('host') == 'antigravity' else
                         'a command-line registration; nothing delivers it automatically')
