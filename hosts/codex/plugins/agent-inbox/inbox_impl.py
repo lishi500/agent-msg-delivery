@@ -434,7 +434,7 @@ def dispatch(method, params, ctx):
         requested = params.get('protocolVersion')
         version = requested if requested in supported else '2025-11-25'
         return {'protocolVersion': version, 'capabilities': {'tools': {'listChanged': True}, 'resources': {'listChanged': True}},
-                'serverInfo': {'name': 'agent-inbox', 'version': '0.7.3', 'title': 'Agent Msg Inbox'}}
+                'serverInfo': {'name': 'agent-inbox', 'version': '0.7.4', 'title': 'Agent Msg Inbox'}}
     if method == 'tools/list':
         ctx['announcedPanel'] = panel_digest()
         return {'tools': tools()}

@@ -289,6 +289,20 @@ class HeadlessTests(unittest.TestCase):
         self.assertEqual(alarms(ended + 5), 0)
         self.assertEqual(alarms(ended + 200), 1, 'and still not queued after three minutes: that is a fault')
 
+    def test_old_messages_behind_one_that_was_just_queued_are_not_stuck(self):
+        """2026-12-28: Auto was off for hours; once on again the backlog went in one by one, a turn each, and the front
+        desk was told every few minutes that nothing polls the conversation."""
+        self.store.add('peer', 'one', to='cx')
+        waits = self.store.add('peer', 'two', to='cx')['id']
+        self.tick()
+        with self.store._locked():
+            msgs, state = self.store._load()
+            next(m for m in msgs if m['id'] == waits)['receivedAt'] = time.time() - 3 * 3600
+            self.store._write(self.store.inbox, msgs)
+        self.assertEqual(watchdog.find_stuck(self.store, time.time(), 3), [])
+        later = time.time() + watchdog.CODEX_TURN + 60
+        self.assertEqual([r['name'] for r in watchdog.find_stuck(self.store, later, 3)], ['cx'])
+
     def test_a_queued_item_is_followed_after_a_restart(self):
         first, second = (self.store.add('peer', t, to='cx')['id'] for t in ('one', 'two'))
         self.tick()

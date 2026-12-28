@@ -502,7 +502,9 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
     if (down) throw new Error('Read the inbox successfully before delivering');
     const intent = autoIntent, grant = auto().epoch;
     if (mode === 'auto' && !autoAllowed(intent, grant)) throw new Error('Auto authorization changed');
-    const reserved = await callTool('inbox_reserve', {id: m.id, mode, epoch: grant}, epoch);
+    let reserved;
+    try { reserved = await callTool('inbox_reserve', {id: m.id, mode, epoch: grant}, epoch); }
+    catch (error) { error.stillWaiting = true; throw error; }  // nothing was sent
     let accepted = false;
     try {
       if (mode === 'auto') {
@@ -546,6 +548,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
     if (!due.length) return;
     delivering = true;
     const [m, mode] = due[0];  // one message per turn
+    let later = false;  // nothing was sent: the next regular read tries again, not one right away
     try {
       await deliver(m, mode);
       if (!isCurrent(epoch) || !snap) return;
@@ -553,14 +556,16 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
       ok('Cursor accepted the message from ' + senderLabel(m) + (mode === 'auto' ? ' (Auto).' : ' (you approved it).'));
     } catch (error) {
       if (!isCurrent(epoch)) return;
-      const reason = 'Delivery of the message from ' + senderLabel(m) + ' failed (' + error.message + '). Nothing was retried.';
-      if (mode === 'auto' && autoAllowed(intent, a.epoch)) {
+      later = !!error.stillWaiting;
+      const reason = 'Delivery of the message from ' + senderLabel(m) + ' failed (' + error.message + '). ' + (error.stillWaiting ? 'It still waits here.' : 'Nothing was retried.');
+      // Only when a message may have gone in: a slow read or reservation sent nothing, and the next read tries again.
+      if (mode === 'auto' && !error.stillWaiting && autoAllowed(intent, a.epoch)) {
         manualFence = true; // Do not schedule another automatic handoff in this panel.
         try { await callTool('auto_disable', {epoch: a.epoch, reason: 'Auto stopped: ' + reason}, epoch); } catch (_) {}
       }
       if (isCurrent(epoch) && (mode !== 'auto' || intent === autoIntent)) fail('delivery', 'Delivery not confirmed', reason);
     } finally { if (isCurrent(epoch)) delivering = false; }
-    if (isCurrent(epoch)) load();
+    if (isCurrent(epoch) && !later) load();
   };
 
   const toggleFile = async (m, i) => {
@@ -835,7 +840,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
           h('span', {class: 'cap dim'}, new Date(p.at).toLocaleTimeString() + (p.count > 1 ? ' · ×' + p.count : ''))),
         h('div', {class: 'cap mono dim'}, short(p.detail, 400))))) : h('div', {class: 'dim'}, 'No problems so far.'),
         problems.length ? btn('Clear', () => { problems = []; draw(true); }, 'plain dim') : null),
-      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.4 · checks for messages every 3 seconds'),
+      section('About', h('div', {class: 'col cap dim'}, h('div', {}, 'Agent Msg Delivery for Cursor 0.4.5 · checks for messages every 3 seconds'),
         views.map(sv => h('div', {class: 'trunc'}, (multi() ? 'Space ' + sv.space + ': ' : 'Relay: ') + sv.relay + ' · as ' + sv.device + ' (' + ((sv.me && sv.me.role) || '?') + ')')),
         views.length ? null : h('div', {}, 'Not on a relay: messages only between sessions on this machine.'))));
   };
@@ -953,7 +958,7 @@ pre.file{max-height:320px;overflow:auto;border:1px solid var(--line);border-radi
     return;
   }
   rpc('ui/initialize', {
-    appInfo: {name: 'agent-inbox', version: '0.4.4'},
+    appInfo: {name: 'agent-inbox', version: '0.4.5'},
     appCapabilities: {availableDisplayModes: ['inline']},
     protocolVersion: '2026-01-26'
   }).then(result => {

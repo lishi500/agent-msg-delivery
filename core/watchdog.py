@@ -171,7 +171,8 @@ def find_stuck(store, now, after):
         oldest = min(m['receivedAt'] for m in waiting)
         if now - oldest < after:
             continue
-        if now - oldest < CODEX_TURN and any(m.get('to') == thread and m.get('hostQueue') for m in msgs):
+        if any(m.get('to') == thread and m.get('hostQueue') and now - max(
+                m['updatedAt'] if isinstance(m.get('updatedAt'), (int, float)) else 0, oldest) < CODEX_TURN for m in msgs):
             continue  # one at a time (codex_headless): the next goes in when Codex has taken the one before
         view = Store.consumer_view(state, thread, now)
         link = s.get('link') if isinstance(s.get('link'), str) else None

@@ -157,6 +157,16 @@ test('A later tool result cannot rebind an open Cursor panel', async () => {
   assert.match(root.textContent, /test chat/);
 });
 
+test('Cursor keeps Auto on when a reservation fails: nothing was sent, the message still waits', async () => {
+  const {root, calls} = await launch('cursor', [message({}, 'pending', 1)], {
+    snapshotFields:{auto:{state:'active', cutoff:0, epoch:12}},
+    fetchResult(name) { if (name === 'inbox_reserve') return {isError:true, content:[{type:'text', text:'Host request timed out'}]}; },
+  });
+  assert.equal(calls.filter(call => call.name === 'inbox_reserve').length, 1, 'one try per read, not a loop');
+  assert.ok(!calls.some(call => ['ui/message', 'auto_disable', 'inbox_finish'].includes(call.name)));
+  assert.match(root.textContent, /It still waits here/);
+});
+
 for (const phase of ['reserve', 'check_auto_handoff']) {
   test(`Cursor never sends when Manual is confirmed while Auto awaits ${phase}`, async () => {
     const msg = message({}, 'pending', 1);

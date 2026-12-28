@@ -441,6 +441,9 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   let teamLoading = false, teamQueued = false, teamRevision = 0, teamAt = 0, teamError = null;
   let actionCount = 0, queueRunning = false, confirmingAuto = false, showOlder = false, deskPick = null;
   let autoRevision = 0, manualFence = false;
+  // Codex did not confirm a message this panel put in. Auto stays on, but this panel stops counting as its consumer, so
+  // the connector delivers the next ones through Codex's own queue. Turning Auto on again or reopening the panel resets it.
+  let handedOver = false;
   const inFlight = new Set(), unfolded = new Set(), expanded = new Set(), openFiles = new Map(), drafts = new Map();
   const problems = [];
   window.__agentInbox = {};
@@ -508,7 +511,7 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   const freshThread = async (g, consumer=false) => {
     if (!identityReady || globalMode) throw new Error('Open a real conversation to deliver messages.');
     let r;
-    try {r=await callTool('inbox_list',consumer && hostCanSend && consumerVisible() ? {consumer:true} : {});} catch (e) {if (g === generation) {readOk=false;readError=e.message;render();}throw e;}
+    try {r=await callTool('inbox_list',consumer && hostCanSend && !handedOver && consumerVisible() ? {consumer:true} : {});} catch (e) {if (g === generation) {readOk=false;readError=e.message;render();}throw e;}
     if (g !== generation || globalMode || !identityReady) throw new Error('Conversation changed; nothing was delivered.');
     if (!r.session?.threadId || (threadId && r.session.threadId !== threadId)) {readOk=false;readError='Conversation identity changed; reopen the panel.';render();throw new Error(readError);}
     snap=r;threadId=r.session.threadId;readOk=true;readError=null;window.__agentInbox.session=r.session;return r;
@@ -524,7 +527,7 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   };
   const deliver = async (m,mode,g=generation) => {
     const autoGeneration=autoRevision;
-    const autoAllowed=() => mode !== 'auto' || (hostCanSend && consumerVisible() && !manualFence && autoRevision === autoGeneration);
+    const autoAllowed=() => mode !== 'auto' || (hostCanSend && !handedOver && consumerVisible() && !manualFence && autoRevision === autoGeneration);
     if (!canMutate() || inFlight.has(m.id) || !autoAllowed()) return null;
     inFlight.add(m.id);render();
     let reserved=false, sent=false;
@@ -558,18 +561,19 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
     } catch (e) {
       if (reserved && !sent) {try {await recordDelivery(m.id,'unknown',g);} catch (_) {}}
       if (g === generation) feedback((reserved ? 'Delivery outcome unknown; not retried: ' : 'Not delivered: ')+e.message,true);
-      return false;
+      return reserved ? false : 'later'; // later: nothing was taken, the message still waits; the next regular read tries again
     } finally {inFlight.delete(m.id);if (g === generation) render();}
   };
   const manualDeliver = async m => {await deliver(m,'manual');void load();};
   const runQueue = async () => {
     if (queueRunning || !canMutate() || !hostCanSend || !consumerVisible()) return;
     const g=generation,autoGeneration=autoRevision,a=snap.auto || {state:'off'},sid=snap.session.threadId;
-    const due=snap.messages.filter(m => m.status === 'pending' && m.to === sid && (m.approvedBy === sid || (!manualFence && isAutoLive(a) && !m.approvedBy && !m.noAuto && m.seq > a.cutoff))).sort((a,b) => a.seq-b.seq);
+    const due=snap.messages.filter(m => m.status === 'pending' && m.to === sid && (m.approvedBy === sid || (!manualFence && !handedOver && isAutoLive(a) && !m.approvedBy && !m.noAuto && m.seq > a.cutoff))).sort((a,b) => a.seq-b.seq);
     if (!due.length) return;
     queueRunning=true;
-    try {for (const m of due) {if (g !== generation || !canMutate()) break;const mode=m.approvedBy === sid ? 'approved' : 'auto';if(mode==='auto' && (manualFence || autoGeneration!==autoRevision)) break;const result=await deliver(m,mode,g);if (result !== true) {if (result === false && mode === 'auto' && g === generation && autoGeneration === autoRevision && !manualFence && canMutate()) {try {await callTool('auto_disable',{epoch:a.epoch,reason:'Auto stopped after a delivery failure; nothing was retried.'});} catch (e) {feedback('Could not pause Auto: '+e.message,true);}}break;}}}
-    finally {queueRunning=false;if (g === generation) void load();}
+    let later=false; // reading again at once would try again at once, over and over
+    try {for (const m of due) {if (g !== generation || !canMutate()) break;const mode=m.approvedBy === sid ? 'approved' : 'auto';if(mode==='auto' && (manualFence || autoGeneration!==autoRevision)) break;const result=await deliver(m,mode,g);if (result !== true) {if (result === false && mode === 'auto' && g === generation) handedOver=true;later=result === 'later';break;}}}
+    finally {queueRunning=false;if (g === generation && !later) void load();}
   };
   const setMode = async on => {
     if (blocked()) return;
@@ -581,7 +585,7 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
     manualFence=true;
     const result=await action(on ? 'auto_enable' : 'auto_disable',{},on ? 'Auto is on for this conversation.' : 'Switched to Manual.');
     if (on && result?.auto?.state === 'active' && g===generation && revision===autoRevision) {
-      manualFence=false;
+      manualFence=false;handedOver=false;
       void load();
     }
   };
@@ -635,9 +639,11 @@ button,input,select{font:inherit;color:inherit;border:1px solid var(--line);back
   const renderInbox = (target) => {
     const box=target || document.getElementById('content');box.textContent='';if (!snap) return;
     const a=snap.auto || {state:'off'},on=a.state === 'active';
-    const live=isAutoLive(a) && hostCanSend && consumerVisible() && readOk && !manualFence;
+    const live=isAutoLive(a) && hostCanSend && !handedOver && consumerVisible() && readOk && !manualFence;
     const backlog=threadBacklog(snap);
-    const unavailable = hostCanSend
+    const unavailable = handedOver
+      ? 'Codex did not confirm the last message from this panel, and it was not sent again. Auto stays on: the next messages go in through Codex’s own queue.'
+      : hostCanSend
       ? 'Auto is enabled, but the delivery panel is not ready. Open this conversation’s Agent Msg Inbox to resume.'
       : 'Auto is enabled, but this Codex host did not declare text delivery support. Messages stay queued.';
     box.append(el('div',{className:'stack'},[el('div',{className:'row'},[el('span',{className:'note',textContent:'Delivery'}),button(commonText('delivery.manual'),() => on && setMode(false),{className:!on ? 'primary' : '',disabled:blocked(),'aria-pressed':!on}),button(commonText('delivery.auto'),() => {if (!on) {confirmingAuto=true;render();}},{className:on ? 'primary' : '',disabled:blocked(),'aria-pressed':on})]),

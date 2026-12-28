@@ -339,6 +339,44 @@ test('expired or replaced Auto reservation never submits or resets the preferenc
   assert.ok(!f.calls.some(call=>call.method==='ui/message'));
 });
 
+test('a failure before anything was taken leaves Auto on, and the next read delivers the message', async () => {
+  // 2026-12-28: one slow answer switched Auto off for good; the conversation then got nothing for two and a half hours.
+  let status='pending',fail=true;
+  const f=fixture('thread',(name,args)=>{
+    if(name==='inbox_list')return {structuredContent:{...snapshot(status).structuredContent,auto:{state:'active',consumerActive:true,epoch:42,cutoff:0}}};
+    if(name==='inbox_reserve'){if(fail)return {isError:true,content:[{text:'Host request timed out'}]};status='submitting';return {structuredContent:{message:waiting}};}
+    if(name==='inbox_check_auto')return {structuredContent:{current:true}};
+    if(name==='inbox_finish'){status=args.status;return {structuredContent:{message:{...waiting,status}}};}
+    assert.fail('unexpected tool '+name);
+  });
+  await f.tick();
+  assert.equal(status,'pending');
+  assert.equal(toolNames(f.calls).filter(n=>n==='inbox_reserve').length,1,'one try per read, not a loop');
+  assert.ok(!f.calls.some(call=>call.method==='ui/message'));
+  fail=false;f.timers[0]();await f.tick();await f.tick();
+  assert.equal(status,'submitted');
+  assert.equal(f.calls.filter(call=>call.method==='ui/message').length,1);
+  assert.ok(!toolNames(f.calls).includes('auto_disable'));
+});
+
+test('a message Codex did not confirm is not sent again; Auto stays on and the panel stops being its consumer', async () => {
+  let status='pending';
+  const second={...waiting,id:'two',seq:2};
+  const f=fixture('thread',(name,args)=>{
+    if(name==='inbox_list')return {structuredContent:{...snapshot(status).structuredContent,messages:[{...waiting,status},second],auto:{state:'active',consumerActive:true,epoch:42,cutoff:0}}};
+    if(name==='inbox_reserve'){assert.equal(args.id,'one');status='submitting';return {structuredContent:{message:waiting}};}
+    if(name==='inbox_check_auto')return {structuredContent:{current:true}};
+    if(name==='inbox_finish'){assert.equal(args.status,'unknown');status=args.status;return {structuredContent:{message:{...waiting,status}}};}
+    assert.fail('unexpected tool '+name);
+  },{messageResult:{isError:true}});
+  await f.tick();f.timers[0]();await f.tick();await f.tick();
+  assert.equal(status,'unknown');
+  assert.equal(f.calls.filter(call=>call.method==='ui/message').length,1);
+  assert.ok(!toolNames(f.calls).includes('auto_disable'));
+  assert.notEqual(f.calls.filter(call=>call.params?.name==='inbox_list').at(-1).params.arguments.consumer,true);
+  assert.match(f.nodes.get('content').textContent,/Auto stays on/);
+});
+
 test('confirmed Manual prevents submission after an earlier Auto reservation arrives', async () => {
   let status='pending',auto={state:'active',consumerActive:true,epoch:42,cutoff:0},release;
   const f=fixture('thread',(name,args)=>{

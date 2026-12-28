@@ -399,7 +399,7 @@ class InboxTest(unittest.TestCase):
         for offered, chosen in [('2025-06-18', '2025-06-18'), ('2099-01-01', '2025-11-25')]:
             result = self.impl.dispatch('initialize', {'protocolVersion': offered, 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '1'}}, self.ctx)
             self.assertEqual(result['protocolVersion'], chosen)
-            self.assertEqual(result['serverInfo']['version'], '0.7.3')
+            self.assertEqual(result['serverInfo']['version'], '0.7.4')
             self.assertTrue(result['capabilities']['tools']['listChanged'])
         response = self.impl.handle({'jsonrpc': '2.0', 'id': 7, 'method': 'tools/call', 'params': {'name': 'missing', 'arguments': {}}}, self.ctx, lambda x: None)
         self.assertTrue(response['result']['isError'])
@@ -494,7 +494,7 @@ class InstallTest(unittest.TestCase):
                                 capture_output=True, text=True, encoding='utf-8', timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         replies = {r['id']: r for r in map(json.loads, result.stdout.splitlines()) if 'id' in r}
-        self.assertEqual(replies[1]['result']['serverInfo']['version'], '0.7.3')
+        self.assertEqual(replies[1]['result']['serverInfo']['version'], '0.7.4')
         self.assertIn('inbox_team', [t['name'] for t in replies[2]['result']['tools']])
         self.assertIn('自动', replies[3]['result']['contents'][0]['text'])
         logs = list((self.home / 'inbox').glob('*.jsonl'))

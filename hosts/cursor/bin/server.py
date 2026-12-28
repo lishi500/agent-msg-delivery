@@ -18,7 +18,7 @@ import side  # noqa: E402
 import team as tm  # noqa: E402
 
 PANEL = ci.ROOT / 'panel.html'
-VERSION = '0.4.4'
+VERSION = '0.4.5'
 
 
 def resource_uri():

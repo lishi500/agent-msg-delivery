@@ -5,16 +5,20 @@ updated one by one; `update.py` and `doctor.py` compare those.
 
 ## Not released yet
 
-- **Invite** in the Claude Code (0.10.3), Cursor (0.4.4) and DeepSeek Harness (0.2.6) panels says that it is working, then
+- **Invite** in the Claude Code (0.10.3), Cursor (0.4.5) and DeepSeek Harness (0.2.6) panels says that it is working, then
   that the invitation was copied, right below the button. A second press while it works makes no second invitation.
 - **Cloudflare setup:** `deploy.py` opens the sign-in page itself and waits. A new account gets a `workers.dev` name of its
   own when the shared one is taken.
 - **README and setup guide:** the two main uses, connecting with a teammate and one coordinator for your own agents, are at
   the top; agents make the invitation when you ask.
-- **Codex** (0.7.3): an open side tab keeps working after the panel was updated, and a read-failure warning goes away once
+- **Codex** (0.7.4): an open side tab keeps working after the panel was updated, and a read-failure warning goes away once
   the inbox reads again.
 - **Codex, no panel open:** a message is only taken out of waiting once Codex's app server answers. When that program cannot
   start, or the computer crashes meanwhile, the message goes out later instead of ending as "result unknown".
+- **Codex and Cursor panels:** a slow or failed read no longer switches Auto off; the message waits and is
+  tried again. In Codex, Auto also stays on when the app does not confirm a message: that one is not sent again, and the
+  next ones go in through Codex's own queue.
+- **Codex backlog:** old messages that go in one per turn no longer make the watchdog report a stuck conversation.
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
 
 ## 0.1.0 (first public release)
