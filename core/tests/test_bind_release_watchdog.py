@@ -260,6 +260,15 @@ class ConsumerTests(Base):
             s._save_state(state)
         self.assertEqual(s.consumer('legacy-thread-1', now=now)['consumer'], 'unknown')
 
+    def test_a_heartbeat_written_while_the_reader_waited_for_the_lock_is_live(self):
+        now = 1_000_000.0
+        for host in ('perplexity', 'codex', 'claude', 'cursor', 'antigravity'):
+            for ahead, expected in ((2, 'live'), (3600, 'stale')):
+                beat = now + ahead
+                state = {'sessions': {'t': {'name': 'x', 'host': host, 'lastSeen': beat}},
+                         'auto': {'t': {'state': 'active', 'heartbeat': beat, 'consumerHeartbeat': beat}}}
+                self.assertEqual(Store.consumer_view(state, 't', now)['consumer'], expected, (host, ahead))
+
     def test_codex_uses_consumer_heartbeat(self):
         s, now = self.store, self.now
         t = 'codex-thread-123456'

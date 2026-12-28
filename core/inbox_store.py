@@ -126,6 +126,8 @@ CODEX_CONSUMER_TTL = 90
 # the beat was seen 30-70 s apart (2026-12-20), and 60 s made the waker reopen a working session and
 # alarm the front desk every 2 minutes.
 CLAUDE_CONSUMER_TTL = 180
+# A reader notes the time first and then waits for the Store lock; a heartbeat written meanwhile is a little "ahead" of it.
+BEAT_AHEAD = 60
 # Attachments: copied into the inbox when the message is sent, read-only, checked by SHA-256 before delivery.
 ATTACH_MAX_FILES = 10
 ATTACH_MAX_BYTES = 5 * 1024 * 1024
@@ -2207,7 +2209,7 @@ class Store:
                               'connector.py bind <name> --thread <its session ID> --host claude|codex'}
         if beat is None:
             return {'consumer': 'unknown', 'lastPollAt': None, 'reason': why if host == 'cursor' else 'no heartbeat recorded yet'}
-        if 0 <= now - beat < ttl:
+        if -BEAT_AHEAD <= now - beat < ttl:
             return {'consumer': 'live', 'lastPollAt': beat, 'reason': None}
         return {'consumer': 'stale', 'lastPollAt': beat, 'reason': why}
 
