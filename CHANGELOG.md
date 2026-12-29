@@ -24,7 +24,8 @@ updated one by one; `update.py` and `doctor.py` compare those.
 - **Codex backlog:** old messages that go in one per turn no longer make the watchdog report a stuck conversation.
 - **Windows:** a connector that was ended from outside is started again within minutes by any open Claude Code session, not
   only at the next sign-in. One that was stopped with `connector.py stop` stays stopped.
-- **Watchdog:** a busy session that reported in at the very moment of the check is no longer called stuck.
+- **Watchdog:** a busy session that reported in at the very moment of the check is no longer called stuck,
+  nor is one whose Auto was switched on just now.
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
 
 ## 0.1.0 (first public release)

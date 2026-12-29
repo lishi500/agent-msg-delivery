@@ -148,6 +148,7 @@ def _asking(link, log):
     return ask[:2] if ask else None
 
 
+FIRST_BEAT = 90          # switching Auto on starts a new record; whoever serves the session reports in within this time
 CODEX_TURN = 2 * 3600    # messages may wait this long behind one that Codex itself has queued (a long turn runs)
 
 
@@ -175,6 +176,9 @@ def find_stuck(store, now, after):
                 m['updatedAt'] if isinstance(m.get('updatedAt'), (int, float)) else 0, oldest) < CODEX_TURN for m in msgs):
             continue  # one at a time (codex_headless): the next goes in when Codex has taken the one before
         view = Store.consumer_view(state, thread, now)
+        on = auto.get('enabledAt')
+        if view['lastPollAt'] is None and isinstance(on, (int, float)) and 0 <= now - on < FIRST_BEAT:
+            continue
         link = s.get('link') if isinstance(s.get('link'), str) else None
         if view['consumer'] == 'live':
             if s.get('host') != 'claude':

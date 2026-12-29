@@ -124,6 +124,14 @@ class Delivery(unittest.TestCase):
         self.deliver()
         self.assertEqual((self.msg(two)['status'], len(self.execs())), ('submitted', 2))
 
+    def test_auto_switched_on_again_during_a_turn_is_no_reason_for_an_alarm(self):
+        now = time.time()
+        self.send('waits')
+        self.store.enable_auto(SESSION, now=now)
+        self.assertIsNone(self.store.consumer(SESSION, now=now)['lastPollAt'])      # the new record has no report yet
+        self.assertEqual(watchdog.find_stuck(self.store, now + 60, 3), [])
+        self.assertEqual(len(watchdog.find_stuck(self.store, now + watchdog.FIRST_BEAT + 1, 3)), 1)
+
     def test_nothing_is_sent_while_the_user_is_asked_something(self):
         for answer in ('{"status": "blocked", "pending": null}', '{"status": "running", "pending": {"kind": "approval"}}', '{"pending": null}', '[]', 'what?', ''):
             self.how(pending=answer, events=[STARTED, TURN, DONE])

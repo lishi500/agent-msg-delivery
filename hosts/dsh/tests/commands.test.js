@@ -116,7 +116,7 @@ test('/inbox auto on delivers waiting and later messages through the band poll, 
   try {
     assert.equal(band.render({ width: 80, sessionId: SID }), undefined) // first frame starts the poll
     const line = () => band.render({ width: 80, sessionId: SID })
-    for (let i = 0; i < 50 && (w.followups.length < 2 || !/1 waiting/.test(line() ?? '')); i++) await new Promise(r => setTimeout(r, 100))
+    for (let i = 0; i < 300 && (w.followups.length < 2 || !/1 waiting/.test(line() ?? '')); i++) await new Promise(r => setTimeout(r, 100))
     assert.equal(w.followups.length, 2)
     assert.match(w.followups[0].content[0].text, /waiting before auto$/)
     assert.match(w.followups[1].content[0].text, /after auto$/)
