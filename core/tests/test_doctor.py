@@ -68,6 +68,8 @@ class Doctor(unittest.TestCase):
                 ({'code': 'sign_in_required'}, off, 'todo', 'person', 'perplexity login'),
                 (mine, off, 'todo', 'person', 'perplexity connect'),
                 (other, on, 'todo', 'agent', 'install.py'),
+                (mine, {'state': 'offline'}, 'warn', 'person', 'device restore'),
+                (other, {'state': 'offline'}, 'todo', 'agent', 'install.py'),
                 ({'code': 'service_unavailable'}, on, 'warn', 'agent', 'perplexity doctor'),
                 ([], on, 'warn', 'agent', 'perplexity doctor'),
                 (mine, on, 'ok', 'agent', 'None')):

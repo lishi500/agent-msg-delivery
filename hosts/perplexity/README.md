@@ -33,6 +33,8 @@ Needs a Perplexity plan with access to its CLI (Pro, Max or Enterprise), and the
    `perplexity login`, and lets Perplexity use this computer with `perplexity connect -C <work folder>`. Its sessions can
    then read and change files and run commands with the user's rights, not only in that folder. The sign-in ends after 30
    days: messages wait until the user signs in again. `perplexity device disconnect` takes the computer away again.
+   After a restart of the computer this connection is off until `perplexity device restore`; on Windows, sessions kept
+   working without it while the Perplexity app was open.
 2. `python3 hosts/perplexity/install.py` packs the plugin. **The user** uploads the file in Perplexity, under Plugins.
 3. In a session on this computer, the user says: *"Connect this session to Agent Msg Delivery as `<name>`."* The agent runs
    `connector.py connect <name> --auto` and ends its turn; the check message that follows proves the connection. Leave this

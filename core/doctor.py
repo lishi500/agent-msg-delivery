@@ -80,13 +80,17 @@ def perplexity(cli, offline=False, timeout=20):
         return 'todo', 'its CLI is here, but not signed in (a sign-in ends after 30 days)', 'the person runs: perplexity login', 'person'
     if not isinstance(skills.get('skills'), list):
         return 'warn', 'its CLI does not say which plugins the account has', 'perplexity doctor', 'agent'
-    if ask('device', 'status').get('state') != 'connected':
+    device = ask('device', 'status').get('state')
+    if device not in ('connected', 'offline'):
         return ('todo', 'signed in, but Perplexity may not use this computer, so its sessions cannot answer',
                 'the person runs: perplexity connect -C <work folder>', 'person')
     if not any(isinstance(s, dict) and str(s.get('name')).split(':')[-1] == 'agent-inbox' for s in skills['skills']):
         return ('todo', 'connected, but the plugin is not in the account',
                 '%s "%s"   (then the person uploads the file in Perplexity, under Plugins)' % (PY, repo('hosts/perplexity/install.py')),
                 'agent')
+    if device == 'offline':     # it does not come back after a restart; sessions in the desktop app work without it (2026-12-29)
+        return ('warn', "the CLI's own connection to this computer is off, as after a restart; sessions can still work while the "
+                'Perplexity app is open', 'the person runs: perplexity device restore', 'person')
     return 'ok', 'signed in, this computer connected, plugin in the account', None, 'agent'
 
 
