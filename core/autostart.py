@@ -12,11 +12,13 @@ connector runs (a lock on ~/.agent-msg-delivery/connector.lock). Variables that 
 (AGENT_MSG_DELIVERY_HOME, AGENT_INBOX_RUNTIME, AGENT_MSG_DELIVERY_RELAY_CONFIG) are copied into the login item as they are set
 when you install it.
 """
+import json
 import os
 import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -28,6 +30,9 @@ STARTUP_HEADER = "' Agent Msg Delivery launcher "
 CARRIED_ENV = ('AGENT_MSG_DELIVERY_HOME', 'AGENT_INBOX_RUNTIME', 'POC_RUNTIME_DIR', 'AGENT_MSG_DELIVERY_RELAY_CONFIG',
                'AGENT_MSG_DELIVERY_NO_NOTIFY')
 LOG_MAX = 2 * 1024 * 1024
+GONE_AFTER = 150          # no sign of life for this long; its supervisor would have started it again after 30 s
+REVIVE_EVERY = 300        # between tries
+REVIVED = 'connector.revived'
 # Windows locks are mandatory: a locked byte cannot be read by other processes. The lock is on a byte far past the
 # pid (which is written at the start of the file), so `running` can still read who holds it.
 LOCK_AT = 4096
@@ -444,6 +449,44 @@ def install(connector, home, platform=None):
     if env:
         out.append('with %s' % ', '.join('%s=%s' % kv for kv in sorted(env.items())))
     return out
+
+
+def _uptime():
+    import ctypes
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.GetTickCount64.restype = ctypes.c_ulonglong
+    return kernel.GetTickCount64() / 1000
+
+
+def revive(home, now=None, platform=None):
+    """Windows: start the connector again when it was ended together with its supervisor, which nothing else notices before
+    the next sign-in (2026-12-29: gone for six hours). macOS and Linux do this themselves. Called from a panel's poll, so
+    it is cheap and never raises. A connector that was asked to stop has said so ("running": false) and stays stopped."""
+    if (platform or _platform()) != 'windows':
+        return False
+    now = time.time() if now is None else now
+    try:
+        data = json.loads((Path(home) / 'connector-health.json').read_text(encoding='utf-8'))
+        if data['running'] is not True or not GONE_AFTER < now - data['updatedAt']:
+            return False
+        path, tried = target_path('windows'), Path(home) / REVIVED
+        with path.open(encoding='utf-16') as source:     # the login item may belong to another data folder
+            ours = str(Path(home) / 'core' / 'connector.py').lower() in source.read(65536).lower()
+        # Just after a restart of the computer, the login item is about to start it.
+        if not ours or _uptime() < 600 or running(home) is not None:
+            return False
+        try:
+            if abs(now - tried.stat().st_mtime) < REVIVE_EVERY:
+                return False
+            tried.unlink()
+        except FileNotFoundError:
+            pass
+        os.close(os.open(str(tried), os.O_CREAT | os.O_EXCL | os.O_WRONLY))      # one of several panels does it
+        subprocess.Popen(['wscript.exe', str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True)
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def remove(home, platform=None):

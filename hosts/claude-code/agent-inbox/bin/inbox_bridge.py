@@ -133,6 +133,15 @@ def link():
     return 'claude://code/continue?session=%s' % host_id if HOST_ID_RE.match(host_id) else None
 
 
+def revive_connector():
+    """On Windows, nothing else notices before the next sign-in that the connector was ended."""
+    try:
+        import autostart
+        autostart.revive(os.path.dirname(CORE_DIR))
+    except Exception:  # an older core, or none here
+        pass
+
+
 def wake_request():
     """A stopped session on this computer that this one, running in the same desktop app, is to start (see watchdog.py)."""
     own = os.environ.get('CLAUDE_CODE_HOST_SESSION_ID', '')
@@ -331,6 +340,7 @@ def main(argv):
         import time
         return {'team': team(store, args[0], time.time())}
     if cmd == 'snapshot':
+        revive_connector()
         snap = store.snapshot(args[0], host='claude', link=link())
         fresh = store.take_notifications(args[0])
         return {'snap': snap, 'fresh': fresh, 'watch': {'inbox': os.path.abspath(str(store.inbox)), 'wake': os.path.abspath(os.path.join(RUNTIME, 'wake'))},

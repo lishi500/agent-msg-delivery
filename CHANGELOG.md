@@ -22,6 +22,8 @@ updated one by one; `update.py` and `doctor.py` compare those.
   tried again. In Codex, Auto also stays on when the app does not confirm a message: that one is not sent again, and the
   next ones go in through Codex's own queue.
 - **Codex backlog:** old messages that go in one per turn no longer make the watchdog report a stuck conversation.
+- **Windows:** a connector that was ended from outside is started again within minutes by any open Claude Code session, not
+  only at the next sign-in. One that was stopped with `connector.py stop` stays stopped.
 - **Watchdog:** a busy session that reported in at the very moment of the check is no longer called stuck.
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
 

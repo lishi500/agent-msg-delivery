@@ -44,6 +44,34 @@ class LoginItems(unittest.TestCase):
         self.assertIn('stamp.ReadLine = "' + vbs.splitlines()[0] + '"', vbs)
         self.assertNotEqual(vbs.splitlines()[0], autostart.startup_vbs(self.argv, self.env).splitlines()[0])
 
+    def test_windows_revives_a_connector_that_was_killed_but_not_one_that_was_stopped(self):
+        import json
+        from unittest.mock import patch
+        now = time.time()
+        gone = {'running': True, 'updatedAt': now - 300}
+        for health, owner, uptime, platform, expected in (
+                (gone, None, 9999, 'windows', 1),
+                (dict(gone, running=False), None, 9999, 'windows', 0),      # connector.py stop
+                (dict(gone, updatedAt=now - 60), None, 9999, 'windows', 0),   # its supervisor starts it again
+                (gone, 4711, 9999, 'windows', 0), (gone, -1, 9999, 'windows', 0),
+                (gone, None, 100, 'windows', 0),                               # the login item is about to
+                (gone, None, 9999, 'macos', 0), ({}, None, 9999, 'windows', 0)):
+            with tempfile.TemporaryDirectory() as tmp:
+                home, item = Path(tmp), Path(tmp) / autostart.STARTUP_NAME
+                (home / 'connector-health.json').write_text(json.dumps(health), encoding='utf-8')
+                with patch.object(autostart, 'target_path', return_value=item), \
+                     patch.object(autostart, 'running', return_value=owner), \
+                     patch.object(autostart, '_uptime', return_value=uptime), \
+                     patch.object(autostart.subprocess, 'Popen') as started:
+                    self.assertFalse(autostart.revive(home, now, platform))      # no login item: not wanted
+                    item.write_text(autostart.startup_vbs(['pythonw.exe', str(home / 'other' / 'core' / 'connector.py')], {}),
+                                    encoding='utf-16')
+                    self.assertFalse(autostart.revive(home, now, platform))      # of another data folder
+                    item.write_text(autostart.startup_vbs(['pythonw.exe', str(home / 'core' / 'connector.py')], {}), encoding='utf-16')
+                    self.assertEqual(autostart.revive(home, now, platform), bool(expected), (health, owner, uptime, platform))
+                    self.assertFalse(autostart.revive(home, now, platform))      # another panel, a moment later
+                    self.assertEqual(started.call_count, expected)
+
     def test_windows_install_never_stops_owner_even_if_script_host_fails(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as home:
