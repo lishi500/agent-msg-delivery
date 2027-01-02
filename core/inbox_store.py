@@ -105,6 +105,11 @@ SUMMARY_MAX = 140
 # pass it on. Every change is logged, and a session that loses the desk gets a message saying who took it.
 CLAIM_STALE = 24 * 3600
 DESK_LOG = 10
+# What a panel gets to see. Claude Code hands a plugin at most 4 MiB of a program's output: with 2447 delivered messages a
+# session's view was larger (2027-01-02), so its plugin read nothing any more and 112 messages waited, although Auto was on
+# and it looked alive. Everything stays in inbox.json.
+VIEW_DONE = 200
+VIEW_BYTES = 1 << 20
 BY = ('person', 'agent', 'cli', 'auto')
 # With no front desk, the first session that opens its panel takes it ('auto'): on a machine that just joined, that is
 # the agent that followed the invite. Not after a person chose "no front desk", and not the session that just let go.
@@ -2136,6 +2141,26 @@ class Store:
                                   'credentials or task artifacts. No other action is requested.', msg_id=msg_id)
 
     # --- panel ---------------------------------------------------------------------
+    @staticmethod
+    def _view(msgs):
+        """Of these messages all that are not done, and the newest of the others, within VIEW_BYTES of text. What waits is
+        never left out: past that size it comes with the beginning of its text only (`bodyCut`)."""
+        def touched(m):
+            times = (m.get('updatedAt'), (m.get('attempt') or {}).get('at'), m.get('receivedAt'))
+            return max((t for t in times if isinstance(t, (int, float))), default=0)
+
+        def done(m):
+            return m.get('status') in ('submitted', 'dismissed')
+
+        shown, room = {}, VIEW_BYTES        # id -> is its text whole?
+        for m in (sorted((m for m in msgs if not done(m)), key=lambda m: m.get('seq') or 0)
+                  + sorted(filter(done, msgs), key=touched, reverse=True)[:VIEW_DONE]):
+            room -= len(json.dumps(m.get('body') or ''))
+            if room >= 0 or not done(m):
+                shown[m['id']] = room >= 0
+        return [dict(m, displaySender=display_sender(m), **({} if shown[m['id']] else {'body': m.get('preview') or '', 'bodyCut': True}))
+                for m in msgs if m['id'] in shown]
+
     def snapshot(self, thread_id, now=None, host=None, link=None, *, auto_consumer=False):
         now = time.time() if now is None else now
         with self._locked():
@@ -2167,12 +2192,12 @@ class Store:
                     changes.add('legacy-heartbeat')
             if changes or before != session or desk_changed:
                 self._save_state(state)
-            mine = [dict(m, displaySender=display_sender(m)) for m in msgs if m.get('to') == thread_id]
+            mine = self._view([m for m in msgs if m.get('to') == thread_id])
             if session.get('spawnRunner') == 'claude-desktop' and not session.get('claudeDesktopReady'):
                 for m in mine:
                     if m['status'] == 'pending':
                         m['noAuto'] = True  # view only; keeps the task pending until the Desktop can actually drain it
-            unaddressed = [dict(m, displaySender=display_sender(m)) for m in msgs if not m.get('to')]
+            unaddressed = self._view([m for m in msgs if not m.get('to')])
             others = {}
             for m in msgs:
                 t = m.get('to')

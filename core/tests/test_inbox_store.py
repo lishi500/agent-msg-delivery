@@ -53,6 +53,38 @@ class StoreTests(unittest.TestCase):
                     self.fail('unlocked')
             locking.assert_called_once()
 
+    def test_a_long_history_does_not_make_the_view_too_large_to_read(self):
+        # 2027-01-02: 2447 delivered messages, the view passed 4 MiB, and nothing came into that session any more
+        long = '\u4fe1' * 3000
+        with self.s._locked():
+            msgs, state = self.s._load()
+            for n in range(900):
+                status = 'pending' if n in (0, 1) or n >= 700 else 'submitted'
+                msgs.append({'id': '%024x' % n, 'seq': n + 1, 'sender': 'x', 'to': A, 'toName': 'frontend', 'preview': 'start', 'body': long,
+                             'receivedAt': 10 + n, 'status': status})
+            self.s._write(self.s.inbox, msgs)
+        self.s.reserve('%024x' % 0, A, 'manual', now=5000)
+        self.s.finish('%024x' % 0, 'submitted', now=5001)
+        seen = self.s.snapshot(A, now=5002)['messages']
+        self.assertLess(len(json.dumps(seen)), 2 << 20)
+        waiting = [m for m in seen if m['status'] == 'pending']
+        self.assertEqual(len(waiting), 201)
+        self.assertEqual((waiting[0]['body'], waiting[-1]['body'], waiting[-1]['bodyCut']), (long, 'start', True))
+        self.assertEqual([m['seq'] for m in seen], sorted(m['seq'] for m in seen))
+        with self.s._locked():
+            self.assertEqual([m['body'] == long for m in self.s._load()[0]], [True] * 900)
+        self.assertIn(long, self.s.reserve(waiting[-1]['id'], A, 'manual', now=5003)['deliveryText'])
+
+    def test_the_view_keeps_the_newest_of_what_is_done(self):
+        for n in range(6):
+            self.s.add('x', 'm%d' % n, to=A, now=10 + n)
+        ids = [m['id'] for m in self.s.snapshot(A, now=20)['messages']]
+        for at, mid in ((30, ids[1]), (31, ids[2]), (32, ids[0])):      # the oldest one goes in last
+            self.s.reserve(mid, A, 'manual', now=at)
+            self.s.finish(mid, 'submitted', now=at)
+        with patch.object(inbox_store, 'VIEW_DONE', 2):
+            self.assertEqual([m['id'] for m in self.s.snapshot(A, now=40)['messages']], [ids[0], *ids[2:]])
+
     def test_legacy_auto_handoff_and_failure_stop_are_fenced_by_epoch(self):
         auto = self.s.enable_auto(A)
         first = self.s.add('source', 'body', to=A)

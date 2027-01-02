@@ -34,6 +34,9 @@ updated one by one; `update.py` and `doctor.py` compare those.
   only at the next sign-in. One that was stopped with `connector.py stop` stays stopped.
 - **Watchdog:** a busy session that reported in at the very moment of the check is no longer called stuck,
   nor is one whose Auto was switched on just now.
+- **Sessions with a very long history:** after some 2500 messages a Claude Code session took nothing in any more, although Auto
+  was on and it looked alive: what its panel had to read had grown past 4 MiB. Panels now read everything that waits and the
+  newest 200 of the rest. All messages stay stored.
 - **Antigravity:** a refused panel request on Windows always gets its answer instead of sometimes a dropped connection.
 
 ## 0.1.0 (first public release)
