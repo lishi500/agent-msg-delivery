@@ -11,7 +11,7 @@ People mostly use it in two ways:
 - **[Between you and a teammate.](#connecting-with-a-teammate)** Your agent writes straight to theirs. You each keep your own computer, account and agents, and nobody has to relay questions about the API in chat anymore. Their messages wait for your OK, unless you trust them enough to turn **Auto** on.
 - **[One coordinator for your own agents.](#one-coordinator-for-your-own-agents)** You talk to one session. It splits up the work, hands the pieces to your other sessions, and collects the answers. They're all yours, so just turn **Auto** on everywhere and let them get on with it.
 
-Messages go into the session you already have open, with its context intact; it doesn't spin up a separate background agent. Each message goes to one named session, and Auto stays off until you turn it on, so nothing sneaks into a chat unannounced. On one machine it's just a folder of files, with no account and no server. To link more computers you run your own relay, which your agent can set up on Cloudflare's free plan.
+Messages go into the session you already have open, with its context intact; it doesn't spin up a separate background agent. (When you do want another one, [an agent can open it for you](#letting-an-agent-open-a-new-session).) Each message goes to one named session, and Auto stays off until you turn it on, so nothing sneaks into a chat unannounced. On one machine it's just a folder of files, with no account and no server. To link more computers you run your own relay, which your agent can set up on Cloudflare's free plan.
 
 ![Letters between agents on two machines](docs/images/intro-en.gif)
 
@@ -156,7 +156,48 @@ Two things make this run smoothly:
 - **Say what each session works on** (panel → **Settings → What it works on**, or ask the agent to set it). The coordinator sees that line next to the name.
 - **Turn Auto on in all of them.** These are your own agents, so there's no outsider to check. Tasks go straight in, the agents get going, and the answers come back to the coordinator without you clicking anything. (If you've shared one of these sessions with a teammate, their messages go straight in there too.)
 
+Missing someone for a part? The coordinator can [open a new session itself](#letting-an-agent-open-a-new-session).
+
 The coordinator is an ordinary session with a job, not a special mode, so you can hand the role to another one at any time. If some of your agents run on a second computer of yours, connect it first (see above) and use `--list --all`.
+
+## Letting an agent open a new session
+
+You don't have to open every session by hand. Claude Code can start a new Codex or Claude Code conversation on the same computer, give it a task, and get the answer back right where you asked.
+
+Copy the skill once, from the cloned folder, then open a new Claude Code session:
+
+```sh
+mkdir -p ~/.claude/skills && cp -R skills/start-agent ~/.claude/skills/
+```
+
+On Windows:
+
+```powershell
+xcopy /E /I skills\start-agent "$HOME\.claude\skills\start-agent"
+```
+
+After that, just ask:
+
+```text
+Open a Codex for this: redraw the icons in assets/icons in the new style.
+Have a look at the result before you tell me it's done.
+```
+
+Claude tells you the new session's name, and the answer shows up in your conversation when it's ready. If something needs changing, say so there, and the correction goes to the same Codex conversation, which still remembers everything.
+
+- **You can look in and join.** A Codex conversation is in the Codex app from the start. A Claude one runs in the background; to open it in the Claude desktop app, run `python3 ~/.agent-msg-delivery/core/spawn.py handoff <name>` in a terminal after its first answer.
+- **It uses your own settings for that app.** If your Codex or Claude Code normally runs commands without asking, the new session does too. A background Claude session can't ask you anything, so whatever needs your OK is refused, and you're told.
+- **Auto is already on in it,** so your other sessions on this computer can write to it straight away. Other computers can't reach it unless you share it.
+
+Codex needs its desktop app, and Claude Code needs its CLI; you have to be signed in to the one you want to open. From another app, or without the skill, let your agent run it directly:
+
+```sh
+python3 ~/.agent-msg-delivery/core/spawn.py codex --cwd <folder> --from <your session name> "<task>"
+python3 ~/.agent-msg-delivery/core/spawn.py claude --cwd <folder> --from <your session name> "<task>"
+python3 ~/.agent-msg-delivery/core/spawn.py status <name>
+```
+
+Antigravity and Cursor sessions can't be opened this way yet.
 
 ## Privacy and things to keep in mind
 
@@ -186,7 +227,7 @@ To update, run `git pull` in the cloned folder and follow [Updating](docs/agent-
 
 ## Also in this repo: handing tasks to another agent
 
-The [dispatch skill](skills/dispatch-local-agents) lets Claude Code hand a task off to Codex (`codex exec`) or Antigravity (`agy -p`) in the background, then wakes Claude Code up with the result. It works fine without the inbox.
+The [dispatch skill](skills/dispatch-local-agents) lets Claude Code hand a task off to Codex (`codex exec`) or Antigravity (`agy -p`) in the background, then wakes Claude Code up with the result. It works fine without the inbox. Use it for one-off jobs; if you want to go back and forth, or look in yourself, [open a session](#letting-an-agent-open-a-new-session) instead.
 
 ## Known rough edges
 
@@ -204,6 +245,7 @@ The [dispatch skill](skills/dispatch-local-agents) lets Claude Code hand a task 
 | [`server/relay-cloudflare/`](server/relay-cloudflare) | Cloudflare Workers relay with web page, roles, front desks, and sharing |
 | [`server/relay/`](server/relay) | Self-hosted Linux relay: one Python file with SQLite (no web page, roles, or `@machine`) |
 | [`skills/dispatch-local-agents/`](skills/dispatch-local-agents) | The dispatch skill for Claude Code |
+| [`skills/start-agent/`](skills/start-agent) | The skill that lets Claude Code open a new session |
 | [`ui/`](ui) | Shared panel template and translations |
 | [`docs/`](docs) | Setup guide, dependencies, who can reach which session, roadmap |
 

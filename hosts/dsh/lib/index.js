@@ -16,6 +16,7 @@ import { act, createAutoControl, runBridge } from './core.js'
 import { resolvePython } from './core.js'
 import { registerInvitationTool } from './onboarding.js'
 import { registerLocalSendTool } from './local-send.js'
+import { mountSpawnReplies } from './spawn-replies.js'
 
 export const name = 'dsh-agent-inbox'
 export const inject = ['sessionController', 'sessions']
@@ -66,6 +67,7 @@ export function apply(ctx, config = {}) {
     const server = ctx.get(WEB_SERVER_KEYS[0]) ?? ctx.get(WEB_SERVER_KEYS[1])
     if (server === undefined) return
     registered = true
+    ctx.effect(() => mountSpawnReplies(ctx, bridge, createUserMessage, autoControl), 'agent-inbox: paired replies')
     // Raw web routes do not inherit the connection's authentication; apply it here. No connection means no access.
     const guarded = handler => async (req, res) => {
       const connection = ctx.get('connection')

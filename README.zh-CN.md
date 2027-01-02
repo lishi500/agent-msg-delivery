@@ -11,7 +11,7 @@
 - **[和同事对接](#和同事对接)。** 你的 Agent 直接给同事的 Agent 写信。两个人各用各的电脑、账号和 Agent，接口怎么改、字段叫什么，不用再靠你们俩在聊天软件里来回转述。对方的信要你点头才进对话；很信任这个人的话，也可以开 **Auto**。
 - **[自己的 Agent，由一个主控带着干](#一个主控带着你的多个-agent)。** 你只跟一个会话说话，由它拆任务、派给你的其他会话，再把结果收回来。都是自己的 Agent，全开 **Auto** 让它们自己跑就行。
 
-信进的是你正开着的那个会话，上下文都在，不用另开后台 Agent。每封信只发给指定会话，Auto 默认关着，没你点头不会自己进对话。支持 Claude Code、Codex、Cursor、Antigravity 和 DeepSeek Harness。只在一台电脑上用时，它就是个本地文件夹，不要账号也不用搭服务器；想连别的电脑，要有一个自己的中继，让 Agent 帮你搭在 Cloudflare 上就行，免费版够用。
+信进的是你正开着的那个会话，上下文都在，不用另开后台 Agent。（真想多要一个，也可以[让 Agent 替你开](#让-agent-自己开新会话)。）每封信只发给指定会话，Auto 默认关着，没你点头不会自己进对话。支持 Claude Code、Codex、Cursor、Antigravity 和 DeepSeek Harness。只在一台电脑上用时，它就是个本地文件夹，不要账号也不用搭服务器；想连别的电脑，要有一个自己的中继，让 Agent 帮你搭在 Cloudflare 上就行，免费版够用。
 
 ![两台电脑上的 Agent 互相写信](docs/images/intro-zh.gif)
 
@@ -146,7 +146,48 @@ python3 ~/.agent-msg-delivery/core/send.py --list
 - **写清楚每个会话在做什么。** 在面板的 **Settings → What it works on** 里填，或者让 Agent 自己填。主控看名单时，名字旁边就是这句话。
 - **全都打开 Auto。** 都是你自己的 Agent，没有外人，不用一封封把关。任务一到就开工，做完的结果也自己回到主控那里，你什么都不用点。（如果其中某个会话也共享给了同事，他的信同样会直接进来。）
 
+人手不够的话，主控也能[自己再开一个会话](#让-agent-自己开新会话)。
+
 主控就是一个领了这份活的普通会话，没有什么特殊模式，随时可以换另一个来当。如果你有些 Agent 在自己的另一台电脑上，先按上一节把它连上，再把命令换成 `--list --all`。
+
+## 让 Agent 自己开新会话
+
+新会话不用都由你手动开。Claude Code 可以在同一台电脑上新开一个 Codex 或 Claude Code 对话，把活交给它，做完的结果直接回到你提需求的那个对话里。
+
+先装一次技能。在克隆下来的目录里运行，然后新开一个 Claude Code 会话：
+
+```sh
+mkdir -p ~/.claude/skills && cp -R skills/start-agent ~/.claude/skills/
+```
+
+Windows 上用：
+
+```powershell
+xcopy /E /I skills\start-agent "$HOME\.claude\skills\start-agent"
+```
+
+之后直接说就行：
+
+```text
+拉一个 Codex 来做：把 assets/icons 里的图标按新风格重画一遍。
+做完你先自己看一眼，没问题再告诉我。
+```
+
+Claude 会告诉你新会话叫什么，结果出来后自动回到你这边。哪里不满意，接着在这里说，修改意见会发到同一个 Codex 对话里，前面的事它都还记得。
+
+- **你随时能进去看，也能插话。** Codex 的对话从一开始就在 Codex 应用里。Claude 的先在后台跑；想在 Claude 桌面版里打开，等它第一次回复之后，在终端里运行 `python3 ~/.agent-msg-delivery/core/spawn.py handoff <名字>`。
+- **权限沿用你自己的设置。** 你的 Codex 或 Claude Code 平时不问就能跑命令，新会话也一样。后台的 Claude 没法停下来问你，所以凡是要你批准的操作都会被拒，并且会告诉你。
+- **Auto 默认就是开的。** 你这台电脑上的其他会话可以直接给它写信。别的电脑联系不到它，除非你把它共享出去。
+
+开 Codex 要装桌面版，开 Claude Code 要有命令行版，而且都得先登录好。用的是别的应用，或者没装技能，也可以让 Agent 直接运行命令：
+
+```sh
+python3 ~/.agent-msg-delivery/core/spawn.py codex --cwd <文件夹> --from <你的会话名> "<任务>"
+python3 ~/.agent-msg-delivery/core/spawn.py claude --cwd <文件夹> --from <你的会话名> "<任务>"
+python3 ~/.agent-msg-delivery/core/spawn.py status <名字>
+```
+
+Antigravity 和 Cursor 的会话暂时还不能这样开。
 
 ## 数据存在哪，有哪些要注意的
 
@@ -176,7 +217,7 @@ python3 ~/.agent-msg-delivery/core/send.py --list
 
 ## 顺便还能给别的 Agent 派活
 
-仓库里还带了个[派活技能](skills/dispatch-local-agents)。装上以后，Claude Code 可以把任务交给 Codex 或 Antigravity 的命令行在后台跑，跑完自动拿到结果。不装收件箱也能单独用。
+仓库里还带了个[派活技能](skills/dispatch-local-agents)。装上以后，Claude Code 可以把任务交给 Codex 或 Antigravity 的命令行在后台跑，跑完自动拿到结果。不装收件箱也能单独用。它适合一次性的活；要来回改、或者你自己也想进去看的，用上面的[开新会话](#让-agent-自己开新会话)。
 
 ## 更多文档
 

@@ -560,6 +560,7 @@ class Waker:
         self.reported = set()
         self.codex = None
         self.perplexity = None
+        self.claude = None
         self.observed = 0.0
 
     def tick(self, store):
@@ -587,6 +588,10 @@ class Waker:
                 import perplexity_cli
                 self.perplexity = perplexity_cli.Perplexity(Path(store.root).parent / 'perplexity', log=log)
             self.perplexity.tick(store, now)
+            if self.claude is None:
+                import claude_cli
+                self.claude = claude_cli.ClaudeRunner(log=log)
+            self.claude.tick(store)
             self.observe(store, now)
             names = {r['threadId'] for r in stuck}
             for line in lines:

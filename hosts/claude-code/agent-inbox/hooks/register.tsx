@@ -391,7 +391,7 @@ function autoOffReason(snap: Snapshot): string | null {
     : null
 }
 
-const VERSION = '0.10.3' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
+const VERSION = '0.10.4' // Kept in sync with the plugin manifest by test_inbox_bridge.py.
 
 const snapAtom = atom({ plugin: 'agent-inbox', key: 'snap' } as const, null)
 const expandedAtom = atom({ plugin: 'agent-inbox', key: 'expanded' } as const, [])
@@ -1062,7 +1062,7 @@ export const register: Register = on => {
         <Text color={down || reason || overdue ? 'warning' : waiting > 0 ? 'claude' : 'inactive'} bold={waiting > 0}>{waiting > 0 ? '●' : '○'} Agent Msg Inbox</Text>
         <Text dimColor={waiting === 0 && !down}>
           {snap.session.name} · {waiting === 0 ? 'no messages waiting' : `${waiting} waiting`}
-          {down ? '' : auto ? ' · Auto' : ' · Manual'}
+          {down ? '' : auto ? ` · Auto${snap.auto.only ? ` for ${snap.auto.only.join(', ')} only` : ''}` : ' · Manual'}
           {elsewhere > 0 ? ` · ${elsewhere} in other sessions` : ''}
           {down ? ' · ⚠ inbox not readable' : ''}
         </Text>
@@ -1105,6 +1105,7 @@ export const register: Register = on => {
     const pickedSpace = await read($, spaceAtom)
     const auto = snap.auto
     const autoOn = auto.state === 'active'
+    const autoAll = autoOn && !auto.only      // spawn.py switches it on here for the session this one started, and only for that one
     const machine = team?.device ?? null
     const down = conn !== null && conn.fails >= 2
     const manualReason = !conn && autoOffReason(snap)
@@ -1349,12 +1350,12 @@ export const register: Register = on => {
         <Box flexDirection="row" gap="sm" alignItems="center">
           <Text size="footnote" dimColor>Delivery</Text>
           <Button key="auto-off" label={`${autoOn ? '○' : '◉'} Manual`} plain dimColor={autoOn} onPress={() => { if (autoOn) void setAuto(false) }} />
-          <Button key="auto-ask" label={`${autoOn ? '◉' : '○'} Auto`} plain dimColor={!autoOn} onPress={() => { if (!autoOn) void update($, confirmAutoAtom, () => true) }} />
+          <Button key="auto-ask" label={`${autoAll ? '◉' : '○'} Auto`} plain dimColor={!autoAll} onPress={() => { if (!autoAll) void update($, confirmAutoAtom, () => true) }} />
           <Button key="mode-help" label={modeHelp ? '? Hide' : '?'} plain dimColor onPress={() => void update($, modeHelpAtom, v => !v)} />
         </Box>
         {/* One fixed line for the current mode; the details open on a click, never on hover, so nothing jumps. */}
         <Text size="caption" dimColor>
-          {autoOn ? `Auto since ${clock(auto.enabledAt ?? 0)}: messages go in as they arrive.` : 'Manual: each message waits for your Deliver.'}
+          {autoOn && auto.only ? `Auto only for ${auto.only.join(', ')}, which this session started: every other message waits for your Deliver.` : autoOn ? `Auto since ${clock(auto.enabledAt ?? 0)}: messages go in as they arrive.` : 'Manual: each message waits for your Deliver.'}
         </Text>
         {modeHelp && (
           <Box key="mode-help-text" flexDirection="column" gap="xs" borderStyle="round" borderColor="subtle" paddingX="md" paddingY="sm">
@@ -1362,7 +1363,7 @@ export const register: Register = on => {
             <Text size="footnote"><Text weight="semibold">Auto</Text>: every message for this session goes into the conversation as it arrives, without a click. Messages you restored after Ignore still wait for a click.</Text>
           </Box>
         )}
-        {confirmAuto && !autoOn && (
+        {confirmAuto && !autoAll && (
           <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="claude" paddingX="md" paddingY="sm">
             <Text size="footnote">
               Auto delivers every message for this session without a click, including the ones waiting now. If the

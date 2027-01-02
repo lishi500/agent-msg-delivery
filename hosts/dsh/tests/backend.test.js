@@ -179,6 +179,7 @@ test('Manual fences a delayed Auto reservation at the authenticated Web action b
     .replace("import { mountBand, runInbox } from './commands.js'", 'const mountBand = () => {}; const runInbox = () => {}')
     .replace("import { registerInvitationTool } from './onboarding.js'", 'const registerInvitationTool = () => {}')
     .replace("import { registerLocalSendTool } from './local-send.js'", 'const registerLocalSendTool = () => {}')
+    .replace("import { mountSpawnReplies } from './spawn-replies.js'", 'const mountSpawnReplies = () => () => {}')
     .replace("import { resolvePython } from './core.js'", 'const resolvePython = () => {}')
     .replace("import { act, createAutoControl, runBridge } from './core.js'",
       `import { act, createAutoControl } from '${new URL('../lib/core.js', import.meta.url).href}'; const runBridge = (config,args) => config.fakeBridge(args)`)
@@ -227,6 +228,7 @@ test('authenticated team GET route, method checks and malformed POST bodies', as
     .replace("import { mountBand, runInbox } from './commands.js'", 'const mountBand = () => {}; const runInbox = () => {}')
     .replace("import { registerInvitationTool } from './onboarding.js'", 'const registerInvitationTool = () => {}')
     .replace("import { registerLocalSendTool } from './local-send.js'", 'const registerLocalSendTool = () => {}')
+    .replace("import { mountSpawnReplies } from './spawn-replies.js'", 'const mountSpawnReplies = () => () => {}')
     .replace("import { resolvePython } from './core.js'", 'const resolvePython = () => {}')
     .replace("from './core.js'", `from '${new URL('../lib/core.js', import.meta.url).href}'`)
   const { apply } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))

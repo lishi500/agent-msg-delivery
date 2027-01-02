@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -190,7 +191,25 @@ def reveal_file(path, platform=sys.platform):
     subprocess.run(argv, check=True, timeout=10, capture_output=True)
 
 
-def delivery_text(msg):
+def codex_spawn_client_id(message_id):
+    """A durable correlation between a queued Inbox message and its native user item."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'agent-msg-delivery:codex-input:' + message_id))
+
+
+def answer_command():
+    """How an agent on this computer calls send.py. The connector runs with pythonw, which prints nothing."""
+    python = Path(sys.executable or 'python3')
+    if python.name.lower() == 'pythonw.exe':
+        python = python.with_name('python.exe')
+    parts = [str(python), str(Path(__file__).resolve().parent / 'send.py')]
+    if os.name != 'nt':
+        return ' '.join(shlex.quote(p) for p in parts)
+    if not any(c in p for p in parts for c in " '&()"):
+        return ' '.join(parts)
+    return '& ' + ' '.join("'%s'" % p.replace("'", "''") for p in parts)      # PowerShell, which Codex uses
+
+
+def delivery_text(msg, answer=''):
     """The text that enters the receiving conversation; one format for Codex and Claude."""
     text = 'Message from %s via Agent Msg Inbox (message id %s):\n\n%s' % (msg['sender'], msg['id'], msg['body'])
     if msg.get('requeues') and isinstance(msg.get('receivedAt'), (int, float)):
@@ -202,7 +221,7 @@ def delivery_text(msg):
                  'SHA-256 checked just before delivery):')
         for a in files:
             text += '\n- %s (%d bytes): %s  sha256 %s' % (a['name'], a['size'], a['path'], a['sha256'])
-    return text
+    return text + answer
 
 
 class StoreError(Exception):
@@ -963,8 +982,14 @@ class Store:
             return {'state': 'off', 'epoch': state.get('autoEpoch', {}).get(thread_id, 0), 'pausedReason': state.get('autoNote', {}).get(thread_id), 'consumerActive': False}
         now = time.time() if now is None else now
         live = self._auto_live(state, thread_id, now)
-        codex = (state['sessions'].get(thread_id) or {}).get('host') == 'codex'
-        return {'state': 'active', 'epoch': auto['epoch'], 'enabledAt': auto['enabledAt'], 'cutoff': 0,
+        session = state['sessions'].get(thread_id) or {}
+        codex = session.get('host') == 'codex'
+        awaiting_desktop = session.get('spawnRunner') == 'claude-desktop' and not session.get('claudeDesktopReady')
+        only = {'only': [(state['sessions'].get(t) or {}).get('name') or t for t in auto['only']]} if isinstance(auto.get('only'), list) else {}
+        if awaiting_desktop:
+            return {**only, 'state': 'active', 'epoch': auto['epoch'], 'enabledAt': auto['enabledAt'], 'cutoff': 0,
+                    'consumerActive': False, 'pausedReason': 'Waiting for Claude Desktop to start its first turn after import.'}
+        return {**only, 'state': 'active', 'epoch': auto['epoch'], 'enabledAt': auto['enabledAt'], 'cutoff': 0,
                 'consumerActive': live, 'pausedReason': 'Auto is on, but its delivery panel is offline. Open this conversation’s Inbox to resume.' if codex and not live else None}
 
     def _stage_attachments(self, files, msg_id):
@@ -1022,6 +1047,17 @@ class Store:
             if s['name'] == to:
                 return thread_id
         return None
+
+    def _answer_line(self, state, msg, mode):
+        """A session that another one started (spawn.py) is told with each of its messages how to answer."""
+        s = state['sessions'].get(msg.get('to')) or {}
+        by = self.spawn_requester(state, msg)
+        if not by:
+            return ''
+        if (s.get('spawnReply') == 'codex-final' and mode == 'headless') or s.get('spawnRunner') in ('claude-cli', 'claude-desktop'):
+            return '\n\nYour final response in this conversation is returned to the sender by Agent Msg Inbox. Do not run a reply command.'
+        return ('\n\nTo answer, run this once, with your answer in place of the dots (a long one: write it to a file and add '
+                '--file <path>):\n%s --to %s %s "..."' % (answer_command(), state['sessions'][by]['name'], s['name']))
 
     # --- senders -----------------------------------------------------------------
     @staticmethod
@@ -1832,9 +1868,66 @@ class Store:
         now = time.time() if now is None else now
         return self._add_locked(None, body, to, now, uuid.uuid4().hex[:24], None, [], trusted_source=(source_id, host))
 
-    def _add_locked(self, sender, body, to, now, msg_id, staging, records, origin=None, legacy_unscoped=False, routing_team=None, *, trusted_source=None):
+    def spawn_requester(self, state, msg):
+        """The session on this computer that gets the final answer to a message for a started session, or None. An answer
+        gets no answer: two started sessions would go on for ever."""
+        if (not (state['sessions'].get(msg.get('to')) or {}).get('spawnedBy') or msg.get('origin') or msg.get('routingTeam')
+                or msg.get('spawnReplyTo') or msg.get('spawnWakeNoticeFor')):
+            return None
+        by = msg.get('senderSessionId') or self._resolve(state, msg.get('sender'))
+        return by if by in state['sessions'] and by != msg['to'] else None
+
+    def is_spawn_request(self, msg, child, child_session, state, *, desktop=False, allow_unknown=False):
+        attempt = msg.get('attempt') or {}
+        accepted = msg.get('status') == 'submitted' and msg.get('completion') == 'host_accepted'
+        failed_flight = allow_unknown and msg.get('status') == 'unknown' and child_session.get('claudeSpawnFlight') == msg.get('id')
+        return (msg.get('to') == child and self.spawn_requester(state, msg) is not None and not msg.get('noAuto')
+                and isinstance(msg.get('receivedAt'), (float, int)) and msg['receivedAt'] >= child_session.get('spawnedAt', 0)
+                and (accepted or failed_flight)
+                and (bool(attempt.get('spawnPromptHash')) and attempt.get('mode') in ('auto', 'manual') if desktop else
+                     attempt.get('mode') == 'headless')
+                and attempt.get('threadId') == child)
+
+    def add_spawn_reply(self, child, request_id, body, *, adapter, outcome='answered', now=None):
+        """Return one verified host result for one bound local request; no caller-supplied destination."""
+        if not isinstance(body, str) or not body.strip() or len(body) > 12000:
+            raise Refused('a bounded final answer is required')
+        if not isinstance(request_id, str) or not MSG_ID_RE.fullmatch(request_id):
+            raise Refused('invalid spawned request ID')
+        if outcome not in ('answered', 'declined', 'interrupted', 'failed', 'unclear', 'unavailable'):
+            raise Refused('invalid spawned reply outcome')
+        mid = uuid.uuid5(uuid.NAMESPACE_URL, 'agent-msg-delivery:spawn-reply:' + request_id).hex
+        return self._add_locked(None, body, None, time.time() if now is None else now, mid, None, [],
+                                spawn_reply=(child, request_id, adapter, outcome))
+
+    def note_claude_desktop_wait(self, child, request_id, now):
+        """One actionable warning per imported conversation, never the task's final reply."""
+        mid = uuid.uuid5(uuid.NAMESPACE_URL, 'agent-msg-delivery:desktop-wake-wait:' + child).hex
+        body = ('[Claude Desktop] This task is still waiting in the imported conversation. Open that conversation '
+                'in Claude Desktop and send it a short message to start its first turn. Do not send the Inbox task again.')
+        return self._add_locked(None, body, None, now, mid, None, [], spawn_reply=(child, request_id, 'claude-desktop-wait', 'unavailable'))
+
+    def _add_locked(self, sender, body, to, now, msg_id, staging, records, origin=None, legacy_unscoped=False, routing_team=None, *, trusted_source=None, spawn_reply=None):
         with self._locked():
             msgs, state = self._load()
+            if spawn_reply is not None:
+                child, request_id, adapter, outcome = spawn_reply
+                source = state['sessions'].get(child) or {}
+                request = next((m for m in msgs if m.get('id') == request_id), {})
+                to = self.spawn_requester(state, request)
+                wait_notice = adapter == 'claude-desktop-wait'
+                desktop = adapter == 'claude-desktop-final'
+                hosts = {'codex-final': 'codex', 'claude-cli-final': 'claude', 'claude-desktop-final': 'claude', 'claude-desktop-wait': 'claude'}
+                valid_adapter = (source.get('spawnRunner') == 'claude-desktop' if desktop or wait_notice else source.get('spawnReply') == adapter)
+                if wait_notice:
+                    valid_request = (not source.get('claudeDesktopReady') and (state['auto'].get(child) or {}).get('state') == 'active'
+                                     and request.get('to') == child and request.get('status') == 'pending' and not request.get('noAuto'))
+                else:
+                    valid_request = self.is_spawn_request(request, child, source, state, desktop=desktop,
+                                                          allow_unknown=adapter == 'claude-cli-final' and outcome in ('failed', 'interrupted', 'unclear', 'unavailable'))
+                if not (valid_adapter and valid_request and to and hosts.get(adapter) == source.get('host')):
+                    raise Refused('the spawned reply no longer matches its request')
+                sender = source['name']
             if trusted_source is not None:
                 source_id, source_host = trusted_source
                 source = state['sessions'].get(source_id) if isinstance(source_id, str) else None
@@ -1893,6 +1986,14 @@ class Store:
                 msg['routingTeam'] = routing_team
             if trusted_source is not None:
                 msg['senderSessionId'], msg['senderHost'] = trusted_source
+            if spawn_reply is not None:
+                msg.update(senderSessionId=child, senderHost=source['host'])
+                if wait_notice:
+                    msg['spawnWakeNoticeFor'] = child
+                else:
+                    msg.update(spawnReplyTo=request_id, spawnReplyOutcome=outcome)
+            if thread_id is not None and self._outside_auto(state, thread_id, msg):
+                msg['noAuto'] = msg['outsideAuto'] = True
             msgs.append(msg)
             self._write(self.inbox, msgs)
             return msg
@@ -2067,6 +2168,10 @@ class Store:
             if changes or before != session or desk_changed:
                 self._save_state(state)
             mine = [dict(m, displaySender=display_sender(m)) for m in msgs if m.get('to') == thread_id]
+            if session.get('spawnRunner') == 'claude-desktop' and not session.get('claudeDesktopReady'):
+                for m in mine:
+                    if m['status'] == 'pending':
+                        m['noAuto'] = True  # view only; keeps the task pending until the Desktop can actually drain it
             unaddressed = [dict(m, displaySender=display_sender(m)) for m in msgs if not m.get('to')]
             others = {}
             for m in msgs:
@@ -2126,16 +2231,97 @@ class Store:
             self._save_state(state)
             return {'threadId': thread_id, 'name': name}
 
+    def _outside_auto(self, state, thread_id, msg):
+        """Auto can be limited to the sessions in its `only` (thread IDs). What another machine sent is always outside,
+        whatever name it carries: names from there are not checked here."""
+        only = (state['auto'].get(thread_id) or {}).get('only')
+        if not isinstance(only, list):
+            return False
+        return bool(msg.get('origin') or msg.get('routingTeam')) or self._resolve(state, msg.get('sender')) not in only
+
+    def _limit_auto(self, state, msgs, thread_id, sender_id, now):
+        """Let `sender_id` in by itself, and nobody new besides. Auto that is on for everyone stays as it is.
+        Returns whether a message changed."""
+        auto = state['auto'].get(thread_id) or {}
+        if auto.get('state') == 'active':
+            if isinstance(auto.get('only'), list) and sender_id not in auto['only']:
+                auto['only'].append(sender_id)
+            return False
+        epoch = state.setdefault('autoEpoch', {}).get(thread_id, 0) + 1
+        state['autoEpoch'][thread_id] = epoch
+        state['auto'][thread_id] = {'state': 'active', 'enabledAt': now, 'heartbeat': now, 'cutoff': 0, 'epoch': epoch,
+                                    'only': [sender_id]}
+        state.setdefault('autoNote', {}).pop(thread_id, None)
+        changed = False
+        for m in msgs:
+            if m.get('to') == thread_id and m.get('status') == 'pending' and not m.get('noAuto') and self._outside_auto(state, thread_id, m):
+                m['noAuto'] = m['outsideAuto'] = changed = True
+        return changed
+
+    @staticmethod
+    def _auto_on(state, thread_id, now):
+        epoch = state.setdefault('autoEpoch', {}).get(thread_id, 0) + 1
+        state['autoEpoch'][thread_id] = epoch
+        state['auto'][thread_id] = {'state': 'active', 'enabledAt': now, 'heartbeat': now, 'cutoff': 0, 'epoch': epoch}
+        state.setdefault('autoNote', {}).pop(thread_id, None)
+
+    @staticmethod
+    def _auto_for_all(msgs, thread_id):
+        """Auto was switched on for everyone: what waited only because of the limit may go in too."""
+        changed = False
+        for m in msgs:
+            if m.get('to') == thread_id and m.get('status') == 'pending' and m.pop('outsideAuto', None):
+                m.pop('noAuto', None)
+                changed = True
+        return changed
+
+    def pair_spawned(self, thread_id, by, *, host, name=None, link=None, facts=None, now=None):
+        """Register a conversation that the session `by` started on this computer. Auto is on in it from the start, as if
+        switched on there: it is the user's own, and other machines cannot reach it unless it is shared. In `by`, which was
+        there before, only its answers go in without a click. A name in use is refused, never taken over. Repeating it
+        changes nothing."""
+        now = time.time() if now is None else now
+        name = (name or '').strip().lower() or None
+        if name is not None and not NAME_RE.match(name):
+            raise Refused('names use 2-32 lowercase letters, digits or dashes')
+        with self._locked():
+            msgs, state = self._load()
+            source = self._resolve(state, by)
+            if source is None:
+                raise UnknownSession('no session named %r' % by)
+            if source == thread_id:
+                raise Refused('a session cannot start itself')
+            if state['sessions'][source].get('pullMailbox') or state['sessions'][source].get('owned'):
+                raise Refused('%s reads its inbox itself, so answers could not come in by themselves' % state['sessions'][source]['name'])
+            holder = self._resolve(state, name) if name else None
+            if holder not in (None, thread_id):
+                raise Refused('the name %s is taken' % name)
+            s = self._register(state, thread_id, now, host=host, link=link)
+            if s.get('spawnedBy') not in (None, source):
+                raise Refused('this conversation was started by another session')
+            self._freeze(state, s)
+            if name:
+                s['name'] = name
+            s['spawnedBy'] = source
+            s.setdefault('spawnedAt', now)
+            s.update(facts or {})
+            if (state['auto'].get(thread_id) or {}).get('state') != 'active':
+                self._auto_on(state, thread_id, now)
+            changed = self._limit_auto(state, msgs, source, thread_id, now)
+            self._save_state(state)
+            if changed:
+                self._write(self.inbox, msgs)
+            return dict(s, threadId=thread_id, by=state['sessions'][source]['name'])
+
     def enable_auto(self, thread_id, now=None):
         now = time.time() if now is None else now
         with self._locked():
             msgs, state = self._load()
             self._register(state, thread_id, now)
-            epoch = state.setdefault('autoEpoch', {}).get(thread_id, 0) + 1
-            state['autoEpoch'][thread_id] = epoch
-            state['auto'][thread_id] = {'state': 'active', 'enabledAt': now, 'heartbeat': now, 'cutoff': 0, 'epoch': epoch}
-            state.setdefault('autoNote', {}).pop(thread_id, None)
+            self._auto_on(state, thread_id, now)
             self._save_state(state)
+            if self._auto_for_all(msgs, thread_id):
+                self._write(self.inbox, msgs)
             return self._auto_view(state, thread_id, now)
 
     def disable_auto(self, thread_id, reason=None, now=None, *, expected_epoch=None):
@@ -2365,7 +2551,7 @@ class Store:
                 state.setdefault('autoNote', {}).pop(thread_id, None)
             # State first: if the inbox write is lost, the messages still point at the (renamed) old holder.
             self._save_state(state)
-            if out['moved']:
+            if (auto and self._auto_for_all(msgs, thread_id)) or out['moved']:
                 self._write(self.inbox, msgs)
             out['space'] = sp
             out['auto'] = self._auto_view(state, thread_id, now)
@@ -2409,6 +2595,12 @@ class Store:
             epochs[t] = epochs.get(t, 0) + 1
             state['auto'].pop(t, None)
             state.setdefault('autoNote', {}).pop(t, None)
+            for other, auto in list(state['auto'].items()):     # Auto that was on for this session only ends with it
+                if isinstance(auto.get('only'), list) and t in auto['only']:
+                    auto['only'].remove(t)
+                    if not auto['only']:
+                        epochs[other] = epochs.get(other, 0) + 1
+                        del state['auto'][other]
             del state['sessions'][t]
             # Inbox first: if the state write is lost, the session is still registered and simply has nothing waiting.
             if moved:
@@ -2416,7 +2608,104 @@ class Store:
             self._save_state(state)
             return {'name': name, 'threadId': t, 'moved': moved, 'movedTo': move_to if moved else None}
 
-    def reserve(self, message_id, thread_id, mode, epoch=None, now=None):
+    def fence_claude_spawn(self, thread_id):
+        """Permanently stop the managed CLI before requesting a Desktop import."""
+        with self._locked():
+            _, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            if s.get('spawnReply') != 'claude-cli-final' or not s.get('claudeSpawnReady'):
+                raise Refused('the spawned Claude CLI conversation has not initialized successfully')
+            if s.get('claudeSpawnFlight'):
+                raise Refused('Claude CLI may still be writing this conversation; Desktop import was not requested')
+            if s.get('spawnRunner') != 'claude-desktop':
+                s['spawnRunner'] = 'claude-desktop'
+                s['claudeDesktopAt'] = time.time()
+                self._save_state(state)
+            return s.get('cwd')
+
+    def claim_claude_desktop_wake(self, thread_id, now):
+        """Claim a bounded, persisted wake attempt; the caller checks the previous host receipt first."""
+        with self._locked():
+            msgs, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            auto = state['auto'].get(thread_id) or {}
+            if (s.get('spawnRunner') != 'claude-desktop' or s.get('claudeDesktopReady')
+                    or s.get('link') != 'claude://code/continue?session=local_' + thread_id or auto.get('state') != 'active'):
+                return False
+            last = s.get('claudeDesktopWakeAsked') or 0
+            tries = s.get('claudeDesktopWakeTries', int(bool(last)))
+            if tries >= 4 or (tries and now - last < 15 * (2 ** (tries - 1))):
+                return False
+            if not any(m.get('to') == thread_id and m.get('status') == 'pending' and not m.get('noAuto')
+                       and self.spawn_requester(state, m) for m in msgs):
+                return False
+            s['claudeDesktopWakeAsked'] = now
+            s['claudeDesktopWakeTries'] = tries + 1
+            self._save_state(state)
+            return True
+
+    def mark_claude_desktop_ready(self, thread_id):
+        """Record a finished native turn proved by the reader; never gives the CLI ownership back."""
+        with self._locked():
+            _, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            if (s.get('spawnRunner') != 'claude-desktop' or s.get('claudeDesktopReady')
+                    or s.get('link') != 'claude://code/continue?session=local_' + thread_id):
+                return False
+            s['claudeDesktopReady'] = True
+            self._save_state(state)
+            return True
+
+    def finish_claude_spawn(self, thread_id, message_id, ready):
+        """Release connector ownership only after the child process is known to have exited."""
+        with self._locked():
+            _, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            if s.get('claudeSpawnFlight') != message_id:
+                raise Refused('not the managed CLI turn anymore')
+            del s['claudeSpawnFlight']
+            s.pop('claudeSpawnRun', None)
+            if ready:
+                s['claudeSpawnReady'] = True
+            s.pop('claudeSpawnPaused', None)
+            self._save_state(state)
+
+    def record_claude_spawn_process(self, thread_id, message_id, owner, pid, scope, now=None):
+        """Persist containment before writing even one byte of the prompt."""
+        now = time.time() if now is None else now
+        if not isinstance(pid, int) or pid <= 0 or scope not in ('windows-job', 'posix-group'):
+            raise Refused('invalid CLI process scope')
+        with self._locked():
+            msgs, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            run = s.get('claudeSpawnRun') or {}
+            auto = state['auto'].get(thread_id) or {}
+            msg = next((m for m in msgs if m.get('id') == message_id), {})
+            if (s.get('claudeSpawnFlight') != message_id or run.get('owner') != owner or run.get('ownerPid') != os.getpid()
+                    or run.get('scope') != 'reserved' or msg.get('status') != 'submitting' or auto.get('state') != 'active'
+                    or auto.get('epoch') != (msg.get('attempt') or {}).get('epoch') or auto.get('nativeLease')):
+                raise Refused('Claude Auto authorization or process ownership changed before launch')
+            run.update(scope=scope, pid=pid, recordedAt=now)
+            self._save_state(state)
+
+    def mark_lost_claude_spawn(self, thread_id, message_id, expected_run, reason, now=None):
+        """A previous connector lost this attempt. Do not make it eligible for delivery again."""
+        now = time.time() if now is None else now
+        with self._locked():
+            msgs, state = self._load()
+            s = state['sessions'].get(thread_id) or {}
+            if s.get('claudeSpawnFlight') != message_id or s.get('claudeSpawnRun') != expected_run:
+                raise Refused('not the abandoned CLI turn anymore')
+            request = next((m for m in msgs if m.get('id') == message_id and m.get('to') == thread_id), None)
+            if request is None:
+                return False
+            if request['status'] in ('submitting', 'pending'):
+                request.setdefault('attempt', {'mode': 'headless', 'threadId': thread_id, 'at': now, 'expiresAt': now})
+                request.update(status='unknown', updatedAt=now, outcomeReason=reason[:160])
+                self._write(self.inbox, msgs)
+            return True
+
+    def reserve(self, message_id, thread_id, mode, epoch=None, now=None, *, claude_spawn=False, claude_owner=None):
         """pending -> submitting, into thread_id. mode: manual (user click), approved (user accepted the
         notification), auto (Auto on in this session)."""
         now = time.time() if now is None else now
@@ -2429,6 +2718,16 @@ class Store:
             if msg['status'] != 'pending':
                 raise Refused('message is already %s; no retry' % msg['status'])
             to = msg.get('to')
+            session = state['sessions'].get(thread_id) or {}
+            managed_cli = session.get('spawnRunner') == 'claude-cli'
+            if session.get('spawnRunner') == 'claude-desktop' and not session.get('claudeDesktopReady'):
+                raise Refused('Claude Desktop has not started its first turn after import; the message is still waiting')
+            if managed_cli and not (mode == 'headless' and claude_spawn):
+                raise Refused('this spawned Claude conversation is still owned by its CLI runner')
+            if claude_spawn and (not managed_cli or session.get('host') != 'claude' or mode != 'headless'
+                                 or session.get('claudeSpawnFlight') or session.get('claudeSpawnPaused')
+                                 or not session.get('spawnedBy') or msg.get('origin')):
+                raise Refused('not an available Claude CLI delivery')
             if to and to != thread_id:
                 raise Refused('message is addressed to another session')
             if mode == 'auto':
@@ -2440,32 +2739,46 @@ class Store:
                 if epoch != auto['epoch']:
                     raise Refused('Auto settings changed; not sending')
                 if msg.get('noAuto'):
-                    raise Refused('message was ignored and restored; deliver it by hand')
+                    raise Refused('Auto here is only for certain sessions; deliver it by hand' if msg.get('outsideAuto')
+                                  else 'message was ignored and restored; deliver it by hand')
             elif mode == 'headless':
                 # The connector hands it over itself: to Codex's queue for a session that has Auto on but no Inbox panel
                 # open, or with Perplexity's CLI. Needs Auto on and the current epoch; no panel.
                 auto = state['auto'].get(thread_id)
                 if not to:
                     raise Refused('unaddressed messages are never sent automatically')
-                if (state['sessions'].get(thread_id) or {}).get('host') not in ('codex', 'perplexity'):
-                    raise Refused('headless delivery is only for Codex and Perplexity sessions')
+                if session.get('host') not in ('codex', 'perplexity') and not claude_spawn:
+                    raise Refused('headless delivery is only for Codex, Perplexity and managed Claude sessions')
                 if not auto or auto.get('state', 'active') != 'active' or auto.get('nativeLease'):
                     raise Refused('Auto is not on for this session')
                 if epoch != auto['epoch']:
                     raise Refused('Auto settings changed; not sending')
                 if msg.get('noAuto'):
-                    raise Refused('message was ignored and restored; deliver it by hand')
+                    raise Refused('Auto here is only for certain sessions; deliver it by hand' if msg.get('outsideAuto')
+                                  else 'message was ignored and restored; deliver it by hand')
             elif mode == 'approved':
                 if not msg.get('approvedBy') == thread_id:
                     raise Refused('message was not approved in this session')
             elif mode != 'manual':
                 raise Refused('unknown mode')
             self._check_attachments(msg)
+            if claude_spawn:
+                # Write the ownership fence before preparing the inbox commit. A crash cannot leave a second writer.
+                session['claudeSpawnFlight'] = message_id
+                session['claudeSpawnRun'] = {'owner': claude_owner, 'ownerPid': os.getpid(), 'scope': 'reserved', 'recordedAt': now}
+                self._save_state(state)
             msg['status'] = 'submitting'
             msg['attempt'] = {'mode': mode, 'threadId': thread_id, 'epoch': epoch, 'at': now,
                               'expiresAt': now + SUBMITTING_TTL}
+            text = delivery_text(msg, self._answer_line(state, msg, mode))
+            if (session.get('spawnRunner') == 'claude-desktop' and mode in ('auto', 'manual')
+                    and os.environ.get('CLAUDE_CODE_ENTRYPOINT') == 'claude-desktop'
+                    and os.environ.get('CLAUDE_CODE_HOST_SESSION_ID') == 'local_' + thread_id
+                    and to == thread_id and not msg.get('noAuto') and self.spawn_requester(state, msg)):
+                msg['attempt']['spawnPromptHash'] = hashlib.sha256(text.encode('utf-8')).hexdigest()
             self._write(self.inbox, msgs)
-            return dict(msg, deliveryText=delivery_text(msg))
+            return dict(msg, deliveryText=text,
+                        **({'claudeSpawnReady': bool(session.get('claudeSpawnReady'))} if claude_spawn else {}))
 
     def resume_reservation(self, message_id, thread_id, now=None, *, check_auto=False):
         """Read an active reservation for its intended host immediately before a queued handoff.
@@ -2484,11 +2797,11 @@ class Store:
                 raise Refused('delivery belongs to another session or is not reserved')
             if msg['status'] != 'submitting':
                 raise Refused('message is already %s; no retry' % msg['status'])
-            if check_auto and attempt.get('mode') == 'auto':
+            if check_auto and (attempt.get('mode') == 'auto' or (state['sessions'].get(thread_id) or {}).get('claudeSpawnFlight') == message_id):
                 auto = state['auto'].get(thread_id) or {}
                 if not self._auto_live(state, thread_id, now) or auto.get('epoch') != attempt.get('epoch') or auto.get('nativeLease'):
                     raise Refused('Auto settings changed before handoff; no retry')
-            return dict(msg, deliveryText=delivery_text(msg))
+            return dict(msg, deliveryText=delivery_text(msg, self._answer_line(state, msg, attempt.get('mode'))))
 
     def read_attachment(self, message_id, index, thread_id, limit=PREVIEW_MAX_BYTES):
         """Preview one attached file for the session it is addressed to (or any session, if unaddressed).
@@ -2681,6 +2994,7 @@ class Store:
             msg['restoredAt'] = now
             msg.pop('archivedOrphan', None)
             msg['noAuto'] = True
+            msg.pop('outsideAuto', None)
             self._write(self.inbox, msgs)
             return msg
 
@@ -2695,7 +3009,7 @@ class Store:
             pull = session.get('pullMailbox') is True
             codex = session.get('host') == 'codex'
             due = [m for m in msgs if m.get('to') == thread_id and m['status'] == 'pending' and not m.get('notifiedAt')
-                   and not (live_auto and (not pull or self.pull_auto_eligible(m)) and (not codex or not m.get('noAuto')))]
+                   and not (live_auto and not m.get('outsideAuto') and (not pull or self.pull_auto_eligible(m)) and (not codex or not m.get('noAuto')))]
             for m in due:
                 m['notifiedAt'] = now
             if due:

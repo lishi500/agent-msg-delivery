@@ -28,10 +28,9 @@ import shutil
 import subprocess
 import threading
 import time
-import uuid
 from pathlib import Path
 
-from inbox_store import Refused, StoreError, Store
+from inbox_store import Refused, StoreError, Store, codex_spawn_client_id
 
 AFTER = 5            # seconds a message waits first, so an open panel can take it
 WAKE_GRACE = 90      # seconds a queued item may wait for the desktop app before the fallback looks at it
@@ -189,6 +188,44 @@ def open_wake(thread_id):
         return False
 
 
+REPLY_START = 5
+REPLY_MAX_INTERVAL = 300
+REPLY_DEADLINE = 24 * 3600  # send a final uncertainty notice instead of polling indefinitely
+
+
+def spawned_answers(turns, requests):
+    """One result or terminal notice per exact native input. Another human input may steer the turn."""
+    for turn in turns:
+        status = turn.get('status')
+        if (status not in ('completed', 'failed', 'interrupted') or (status == 'interrupted' and turn.get('completedAt') is None)
+                or turn.get('itemsView') not in (None, 'full')):
+            continue
+        items = turn.get('items') or []
+        matched = [requests[item['clientId']] for item in items if item.get('type') == 'userMessage' and item.get('clientId') in requests]
+        if not matched:
+            continue
+        if len(matched) != 1:
+            for mid in dict.fromkeys(matched):
+                yield mid, 'unclear', '[Codex] Multiple paired requests entered the same turn; no individual final answer was returned.'
+            continue
+        mid = matched[0]
+        declined = any(item.get('status') == 'declined' for item in items)
+        notice = ' One or more commands were not approved and were not retried.' if declined else ''
+        if status != 'completed' or turn.get('error'):
+            outcome = 'interrupted' if status == 'interrupted' else 'failed'
+            yield mid, outcome, '[Codex] The turn was %s, and no final answer was returned.%s' % (outcome, notice)
+            continue
+        answers = [item for item in items if item.get('type') == 'agentMessage' and item.get('phase') == 'final_answer']
+        text = answers[0].get('text') if len(answers) == 1 and not answers[0].get('moderation') else None
+        if not isinstance(text, str) or not text.strip():
+            yield mid, 'declined' if declined else 'unclear', '[Codex] The turn ended without a returnable final answer.' + notice
+            continue
+        if declined:
+            text = '[Codex]%s Final answer follows:\n\n%s' % (notice, text)
+        yield mid, 'declined' if declined else 'answered', (text if len(text) <= 12000 else
+                                                           text[:11950] + '\n[Answer truncated; see the Codex conversation.]')
+
+
 class HeadlessCodex:
     """Runs deliveries on one background worker so the connector loop never waits on Codex."""
 
@@ -204,11 +241,81 @@ class HeadlessCodex:
         self.missing_cli = 0.0   # when "Codex CLI not found" was last logged
         self.jobs = queue.Queue()
         self.worker = None
+        self.reply_worker = None
+        self.spawned = False         # is there a session here whose answers we return?
+        self.reply_checks = {}       # child -> (unresolved request IDs, next check, backoff)
+
+    def _collect_spawn_answers(self, store, now=None):
+        now = time.time() if now is None else now
+        with store._locked():
+            msgs, state = store._load()
+        sessions = state['sessions']
+        returned = {m.get('spawnReplyTo') for m in msgs}
+        known, waiting = {}, {}
+        for msg in msgs:
+            child = msg.get('to')
+            s = sessions.get(child) or {}
+            if s.get('spawnReply') != 'codex-final' or not store.is_spawn_request(msg, child, s, state):
+                continue
+            mid = msg['id']
+            known.setdefault(child, {})[codex_spawn_client_id(mid)] = mid
+            if mid in returned:
+                continue
+            stamp = msg.get('updatedAt', msg['receivedAt'])
+            if now - stamp >= REPLY_DEADLINE:
+                self._record_spawn_answer(store, child, mid, 'unavailable',
+                                          '[Codex] No final answer was confirmed within 24 hours. Check the conversation before sending again.')
+            else:
+                waiting.setdefault(child, set()).add(mid)
+        for child in self.reply_checks.keys() - waiting.keys():
+            del self.reply_checks[child]
+        due = {}
+        for child, mids in waiting.items():
+            previous, next_at, delay = self.reply_checks.get(child, (set(), 0, REPLY_START))
+            if previous != mids or now >= next_at:
+                delay = delay if previous == mids else REPLY_START
+                self.reply_checks[child] = (mids, now + delay, min(delay * 2, REPLY_MAX_INTERVAL))
+                due[child] = mids
+        argv = codex_command() if due else None
+        if not argv:
+            return
+        server = self.server(argv, wait=8)
+        try:
+            for child, mids in due.items():
+                try:
+                    turns = server.call('thread/read', {'threadId': child, 'includeTurns': True})['thread'].get('turns') or []
+                except RpcError as error:
+                    if re.search(r'\b(?:thread(?: id)? (?:[^ ]+ )?not found|no rollout found for thread)\b', str(error), re.I):
+                        for mid in mids:
+                            self._record_spawn_answer(store, child, mid, 'unavailable', '[Codex] The original conversation could not be found.')
+                    continue
+                except (KeyError, OSError, TimeoutError):
+                    continue
+                for mid, outcome, text in spawned_answers(turns, known[child]):
+                    if mid in mids:
+                        self._record_spawn_answer(store, child, mid, outcome, text)
+        finally:
+            server.close()
+
+    def _record_spawn_answer(self, store, child, mid, outcome, text):
+        try:
+            reply = store.add_spawn_reply(child, mid, text, adapter='codex-final', outcome=outcome)
+            if not reply.get('duplicate'):
+                self.log('codex headless: returned spawned outcome %s for %s' % (outcome, mid))
+        except Refused:
+            pass
+
+    def _return_spawn_answers(self, store):
+        try:
+            self._collect_spawn_answers(store)
+        except Exception as error:  # a disconnected host or busy store is retried on a later check
+            self.log('codex headless: spawned answer check failed (%s)' % type(error).__name__)
 
     # -- picking work ----------------------------------------------------------------------------------------
     def candidates(self, store, now):
         with store._locked():
             msgs, state = store._load()
+        self.spawned = any(s.get('spawnReply') == 'codex-final' for s in state['sessions'].values())
         with self._lock:
             # Taken up again after a restart of the connector: what is still in a Codex queue, as far as we know.
             for m in msgs:
@@ -264,6 +371,9 @@ class HeadlessCodex:
                     due.append((mid, q, remind))
         for job in due:
             threading.Thread(target=self._fallback_then_clear, args=(store, *job), daemon=True).start()
+        if self.spawned and (self.reply_worker is None or not self.reply_worker.is_alive()):
+            self.reply_worker = threading.Thread(target=self._return_spawn_answers, args=(store,), daemon=True)
+            self.reply_worker.start()
 
     def _submit(self, job):
         if self.worker is None or not self.worker.is_alive():
@@ -342,7 +452,7 @@ class HeadlessCodex:
             text = held['deliveryText']
             try:
                 item = server.call('thread/queue/add', {
-                    'threadId': thread, 'clientUserMessageId': str(uuid.uuid4()),
+                    'threadId': thread, 'clientUserMessageId': codex_spawn_client_id(held['id']),
                     'input': [{'type': 'text', 'text': text, 'text_elements': []}]})['queuedSubmission']['id']
             except RpcError as error:
                 self._unreserve(store, held['id'], thread, name, str(error))

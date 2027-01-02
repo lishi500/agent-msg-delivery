@@ -68,6 +68,7 @@ export type AutoView = {
   epoch: number
   enabledAt?: number
   cutoff?: number
+  only?: string[] // names of the sessions it is limited to; absent: everyone
   pausedReason?: string | null
 }
 

@@ -15,7 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FILES = ('inbox_store.py', 'send.py', 'notify.py', 'relay_client.py', 'connector.py', 'autostart.py', 'doctor.py',
          'cli_encoding.py', 'onboarding.py', 'connector_health.py', 'health_watch.py', 'local_forward.py',
-         'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'perplexity_cli.py', 'observe.py', 'connect.py')
+         'relay_socket.py', 'watchdog.py', 'codex_headless.py', 'perplexity_cli.py', 'observe.py', 'connect.py', 'spawn.py', 'claude_cli.py')
 
 
 def install(home):

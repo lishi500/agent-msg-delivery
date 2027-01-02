@@ -168,6 +168,35 @@ def check_auto_handoff(store, session_id, message_id, epoch):
     return {}
 
 
+def spawn_replies(store, live):
+    """Only verified local spawn replies addressed to the current host's live agents."""
+    if len(live) > 128 or any(not sid or len(sid) > 256 or '\0' in sid or '@' in sid for sid in live):
+        raise Refused('invalid live session list')
+    ready, eligible = [], set(live)
+    with store._locked():
+        msgs, state = store._load()
+        sessions = state['sessions']
+        seen = set()
+        for msg in sorted(msgs, key=lambda item: item.get('seq') or 0):
+            sid = msg.get('to')
+            if (sid not in eligible or sid in seen or msg.get('status') != 'pending' or msg.get('noAuto')
+                    or msg.get('origin') or msg.get('routingTeam')):
+                continue
+            child = msg.get('senderSessionId')
+            sender = sessions.get(child) or {}
+            auto = state['auto'].get(sid) or {}
+            only = auto.get('only')
+            if ((sessions.get(sid) or {}).get('host') != 'dsh' or sender.get('spawnedBy') != sid
+                    or sender.get('host') not in ('codex', 'claude') or not (msg.get('spawnReplyTo') or msg.get('spawnWakeNoticeFor') == child)
+                    or auto.get('state') != 'active' or auto.get('nativeLease') or isinstance(only, list) and child not in only):
+                continue
+            seen.add(sid)
+            ready.append({'session': sid, 'id': msg['id'], 'epoch': auto['epoch']})
+    # Session heartbeats rewrite state.json even when there are no new messages. The host's periodic full
+    # check covers state-only changes, including enabling Auto for a reply that is already waiting.
+    return {'ready': ready, 'watch': [str(store.inbox.resolve())]}
+
+
 def main(argv):
     if not argv:
         raise Refused('usage: inbox_bridge.py <command> ...')
@@ -181,6 +210,8 @@ def main(argv):
         if cmd == 'role' and args[1] not in ('member', 'admin'):
             raise Refused('unknown role')
         return relay_call(cmd, args)
+    if cmd == 'spawn-replies':
+        return spawn_replies(Store(RUNTIME), args)
     if not args:
         raise Refused('missing session')
     store = Store(RUNTIME)

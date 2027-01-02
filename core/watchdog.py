@@ -161,8 +161,9 @@ def find_stuck(store, now, after):
     out = []
     for thread, s in state['sessions'].items():
         auto = state['auto'].get(thread) or {}
-        if auto.get('state') != 'active':
-            continue
+        if (auto.get('state') != 'active' or s.get('spawnRunner') == 'claude-cli'
+                or (s.get('spawnRunner') == 'claude-desktop' and not s.get('claudeDesktopReady'))):
+            continue  # the spawn runner owns the first Desktop wake; never wake an active CLI through the app
         read_at = s.get('lastReadAt') if isinstance(s.get('lastReadAt'), (int, float)) else 0
         # a message that arrived before the agent's last explicit read (inbox --ack-read) was read, not lost
         waiting = [m for m in msgs if m.get('to') == thread and m.get('status') == 'pending' and not m.get('noAuto')
@@ -433,6 +434,21 @@ def ask_view(root, sid):
         if _ask_file(root, sid, kind).exists():
             return name, None
     return None, None
+
+
+def desktop_wake_can_retry(root, sid, now):
+    """Do not replace a fresh request, an in-flight claim, or a confirmed native handoff."""
+    state, _ = ask_view(root, sid)
+    if state in (None, 'failed'):
+        return True
+    if state == 'started':
+        return False
+    try:
+        kind = 'ask' if state == 'waiting' else 'taken'
+        age = now - _ask_file(root, sid, kind).stat().st_mtime
+    except OSError:
+        return False  # another helper may have just claimed or completed it
+    return age > (ASK_FRESH if state == 'waiting' else 2 * ASK_FRESH)
 
 
 def claim_ask(root, own, now=None):

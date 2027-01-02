@@ -8,6 +8,14 @@ updated one by one; `update.py` and `doctor.py` compare those.
 - **Perplexity** (new, tried on Windows): a Perplexity Computer session can take work from your other
   agents and answer them. Its messages go in through Perplexity's own CLI; each one costs credits. See
   [hosts/perplexity](hosts/perplexity/README.md).
+- **Start a Codex or Claude Code conversation** (new, tried on Windows and macOS): `core/spawn.py codex --cwd <folder> "<task>"`
+  (or `claude`) makes one, gives it the task and brings its answers back into the session that asked. Corrections go to
+  the same conversation, and the user can open it and join in; a Claude one moves to the desktop app with
+  `spawn.py handoff <name>`. It works with the user's own settings for that app, and Auto is on in it from the start. The same
+  command twice makes one conversation. With the skill [start-agent](skills/start-agent/SKILL.md) it is enough to ask Claude.
+- **Auto for certain sessions only:** in the session that started another one, that one's answers go in without a click;
+  messages from anyone else still wait. The Claude Code panel (0.10.4) says for whom Auto is on.
+- **DeepSeek Harness** (0.2.7): answers of conversations it started come in without the page being open.
 - **Invite** in the Claude Code (0.10.3), Cursor (0.4.5) and DeepSeek Harness (0.2.6) panels says that it is working, then
   that the invitation was copied, right below the button. A second press while it works makes no second invitation.
 - **Cloudflare setup:** `deploy.py` opens the sign-in page itself and waits. A new account gets a `workers.dev` name of its

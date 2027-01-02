@@ -197,7 +197,7 @@ except (StoreError, OSError):
     sys.exit('Local queue write could not be confirmed. Do not resend automatically.')
 from notify import announce  # noqa: E402
 try:
-    auto_on = bool(msg['to'] and store.snapshot_auto(msg['to']))
+    auto_on = bool(msg['to'] and not msg.get('noAuto') and store.snapshot_auto(msg['to']))
     shown = announce(msg, auto_on=auto_on)
 except (StoreError, OSError):
     if not args.receipt:
@@ -251,6 +251,8 @@ else:
                         'a command-line registration; nothing delivers it automatically')
                 print('  NOTE: %s is %s. Its agent reads it with: connector.py inbox %s' % (
                     msg['toName'], kind, msg['toName']))
+            elif msg.get('outsideAuto'):
+                print('  WARNING: Auto in %s is only for the sessions it works with: this one waits until the user delivers it by hand.' % msg['toName'])
             elif not auto:
                 print('  WARNING: Auto is off for %s: it waits until someone delivers it by hand.' % msg['toName'])
             elif (view['consumer'] != 'live' and (state['sessions'].get(msg['to']) or {}).get('host') == 'codex'

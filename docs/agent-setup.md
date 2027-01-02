@@ -126,6 +126,10 @@ be woken with the result. Copy `skills/dispatch-local-agents` to `~/.claude/skil
 `xcopy /E /I skills\dispatch-local-agents %USERPROFILE%\.claude\skills\dispatch-local-agents`). Its README has the
 first-use check.
 
+Optional, when Claude Code is here: with the skill `skills/start-agent`, copied to the same place, Claude starts a new Codex or
+Claude Code conversation for a task when the user asks for one, and its answers come back by themselves. Codex needs its desktop
+app, Claude Code its CLI (`claude auth status` says whether it is signed in; signing in is the user's part).
+
 ## 4. Join a relay (to reach other machines)
 
 Skip to step 5 if the user only wants this machine. If the team has no relay yet, set one up first (step 4b).
